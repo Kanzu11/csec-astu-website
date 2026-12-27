@@ -1,14 +1,26 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import type { ContentItem } from "./api";
+import type { ContentItem, DataSource } from "./api";
 
 export type Item = ContentItem;
 export type View = "home" | "work" | "events" | "partner" | "admin";
 
-/**
- * The shell iframe scrolls an inner ancestor, not the window, which one
- * varies by host. Walk up from `from` and return the first ancestor that
- * actually scrolls; fall back to the document scrolling element.
- */
+export const VIEW_PATHS: Record<View, string> = {
+  home: "/",
+  work: "/work",
+  events: "/events",
+  partner: "/partner",
+  admin: "/admin",
+};
+
+export function pathToView(pathname: string): View {
+  const clean = pathname.replace(/\/+$/, "").toLowerCase();
+  if (clean === "/work") return "work";
+  if (clean === "/events") return "events";
+  if (clean === "/partner") return "partner";
+  if (clean === "/admin") return "admin";
+  return "home";
+}
+
 export function getScroller(from?: Element | null): HTMLElement {
   let el: Element | null = from?.parentElement ?? document.body;
   while (el && el !== document.documentElement) {
@@ -31,17 +43,16 @@ export const CONTACTS = {
   github: "https://github.com/CSEC-ASTU",
 };
 
-/** Recreated geometric wordmark: stacked CSEC / ASTU, monoline-tight. */
 export function Wordmark({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
   const cls =
     size === "lg"
-      ? "text-[clamp(3.5rem,12vw,8rem)]"
+      ? "text-[clamp(3rem,10vw,6.5rem)]"
       : size === "sm"
         ? "text-[15px]"
         : "text-xl";
   return (
     <span
-      className={`inline-block font-black uppercase leading-[0.82] tracking-[-0.04em] ${cls}`}
+      className={`inline-block font-black uppercase leading-[0.84] tracking-[-0.04em] ${cls}`}
       aria-label="CSEC ASTU"
     >
       <span className="block">CSEC</span>
@@ -53,7 +64,7 @@ export function Wordmark({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
 export function MonoLabel({ children, accent = false }: { children: ReactNode; accent?: boolean }) {
   return (
     <p
-      className={`font-mono text-[11px] font-medium uppercase tracking-[0.22em] ${
+      className={`font-mono text-[11px] font-medium uppercase tracking-[0.2em] ${
         accent ? "text-[var(--accent)]" : "text-[var(--dim)]"
       }`}
     >
@@ -62,7 +73,6 @@ export function MonoLabel({ children, accent = false }: { children: ReactNode; a
   );
 }
 
-/** Scroll-reveal wrapper for the non-pinned pages. */
 export function Reveal({
   children,
   delay = 0,
@@ -83,7 +93,7 @@ export function Reveal({
           io.disconnect();
         }
       },
-      { threshold: 0.12 },
+      { threshold: 0.1 },
     );
     io.observe(el);
     return () => io.disconnect();
@@ -97,7 +107,7 @@ export function Reveal({
 
 export function SampleBadge() {
   return (
-    <span className="inline-block border border-[var(--accent-dim)] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--accent)]">
+    <span className="inline-block rounded border border-[var(--accent-dim)] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--accent)]">
       Sample
     </span>
   );
@@ -111,7 +121,14 @@ export function ArrowIcon({ className = "h-4 w-4" }: { className?: string }) {
   );
 }
 
-/** Velocity of the club in one strip: THINK, CREATE, SOLVE, on loop. */
+export function ExternalIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className} aria-hidden="true">
+      <path d="M7 17 17 7M9 7h8v8" strokeLinecap="square" />
+    </svg>
+  );
+}
+
 export function Marquee() {
   const trackRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -126,27 +143,33 @@ export function Marquee() {
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  const row = Array.from({ length: 6 }, (_, i) => (
+
+  const row = Array.from({ length: 4 }, (_, i) => (
     <span key={i} className="flex items-center" aria-hidden={i > 0}>
-      <span className="display-tight px-6 text-[clamp(2rem,6vw,4.5rem)] font-black uppercase">
-        Think
+      <span className="px-6 font-mono text-xs uppercase tracking-[0.26em] text-[var(--dim)]">
+        12th Year
       </span>
-      <span className="text-[var(--accent)]">●</span>
-      <span className="display-tight px-6 text-[clamp(2rem,6vw,4.5rem)] font-black uppercase text-[var(--accent)]">
-        Create
+      <span className="text-[var(--accent)]">/</span>
+      <span className="px-6 font-mono text-xs uppercase tracking-[0.26em] text-[var(--text)]">
+        140+ Active Engineers
       </span>
-      <span className="text-[var(--accent)]">●</span>
-      <span className="display-tight px-6 text-[clamp(2rem,6vw,4.5rem)] font-black uppercase">
-        Solve
+      <span className="text-[var(--accent)]">/</span>
+      <span className="px-6 font-mono text-xs uppercase tracking-[0.26em] text-[var(--dim)]">
+        Host of ETCPC
       </span>
-      <span className="text-[var(--accent)]">●</span>
+      <span className="text-[var(--accent)]">/</span>
+      <span className="px-6 font-mono text-xs uppercase tracking-[0.26em] text-[var(--text)]">
+        500+ Alumni
+      </span>
+      <span className="text-[var(--accent)]">/</span>
     </span>
   ));
+
   return (
     <div
-      className="overflow-hidden border-y border-[var(--border)] py-5"
+      className="overflow-hidden border-y border-[var(--border)] bg-[var(--bg-2)] py-4"
       role="img"
-      aria-label="Think, create, solve"
+      aria-label="12th year, 140+ active engineers, host of ETCPC, 500+ alumni"
     >
       <div ref={trackRef} className="marquee-track">
         <div className="flex">{row}</div>
@@ -158,75 +181,113 @@ export function Marquee() {
   );
 }
 
-export function ExternalIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className} aria-hidden="true">
-      <path d="M7 17 17 7M9 7h8v8" strokeLinecap="square" />
-    </svg>
-  );
-}
+const SOURCE_META: Record<DataSource, { label: string; dot: string }> = {
+  live: { label: "Live API", dot: "bg-[#3dff7a]" },
+  sheets: { label: "Google Sheets Backup", dot: "bg-amber-400" },
+  snapshot: { label: "Offline Snapshot", dot: "bg-sky-400" },
+};
 
-/** Site footer, lives in ui (initial bundle) so Pages/Admin can be
- *  lazy chunks without the home page pulling them in for the footer. */
-export function Footer({ go }: { go: (v: View) => void }) {
+export function Footer({
+  go,
+  source = "live",
+}: {
+  go: (v: View) => void;
+  source?: DataSource;
+}) {
+  const srcInfo = SOURCE_META[source];
   return (
-    <footer className="mt-28 border-t border-[var(--border)] px-5 pb-10 pt-16 sm:px-10 lg:px-16">
-      <div className="flex flex-wrap items-start justify-between gap-10">
-        <div>
-          <Wordmark size="lg" />
-          <p className="mt-5 max-w-sm leading-relaxed text-[var(--dim)]">
-            Building a community of engineers, one project at a time. Computer Science &amp;
-            Engineering Club, Adama Science and Technology University.
-          </p>
-        </div>
-        <nav aria-label="Footer" className="flex gap-16">
+    <footer className="mt-24 border-t border-[var(--border)] bg-[var(--bg)] px-5 pb-10 pt-16 sm:px-10 lg:px-16">
+      <div className="mx-auto max-w-7xl">
+        <div className="flex flex-wrap items-start justify-between gap-12">
           <div>
-            <MonoLabel>Site</MonoLabel>
-            <ul className="mt-4 space-y-2.5">
-              {(
-                [
-                  ["home", "Home"],
-                  ["work", "Divisions & work"],
-                  ["events", "Events & people"],
-                  ["partner", "Partner"],
-                  ["admin", "Admin"],
-                ] as Array<[View, string]>
-              ).map(([v, label]) => (
-                <li key={v}>
-                  <button type="button" onClick={() => go(v)} className="keycap keycap-mod keycap-mini inline-flex px-3.5 py-2 font-mono text-[11px] uppercase tracking-[0.14em]">
-                    {label}
+            <Wordmark size="lg" />
+            <p className="mt-5 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
+              Computer Science &amp; Engineering Club at Adama Science and Technology University,
+              Ethiopia. Training competitive programmers, systems builders, and security engineers
+              for 12 years.
+            </p>
+            <div className="mt-5 inline-flex items-center gap-2.5 rounded-md border border-[var(--border)] bg-[var(--bg-2)] px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--dim)]">
+              <span className={`h-2 w-2 rounded-full ${srcInfo.dot}`} />
+              <span>Data: {srcInfo.label}</span>
+            </div>
+          </div>
+
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-12 sm:gap-16">
+            <div>
+              <MonoLabel>Navigation</MonoLabel>
+              <ul className="mt-4 space-y-3">
+                {(
+                  [
+                    ["home", "Overview"],
+                    ["work", "Divisions & work"],
+                    ["events", "Events & people"],
+                    ["partner", "Partner with us"],
+                  ] as Array<[View, string]>
+                ).map(([v, label]) => (
+                  <li key={v}>
+                    <button
+                      type="button"
+                      onClick={() => go(v)}
+                      className="text-sm text-[var(--dim)] transition-colors hover:text-[var(--accent)]"
+                    >
+                      {label}
+                    </button>
+                  </li>
+                ))}
+                <li className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => go("admin")}
+                    className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--faint)] transition-colors hover:text-[var(--text)]"
+                  >
+                    Officer Admin -&gt;
                   </button>
                 </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <MonoLabel>Elsewhere</MonoLabel>
-            <ul className="mt-4 space-y-2.5">
-              {[
-                ["LinkedIn", CONTACTS.linkedin],
-                ["Telegram", CONTACTS.telegram],
-                ["GitHub", CONTACTS.github],
-                ["Email", `mailto:${CONTACTS.email}`],
-              ].map(([label = "", href = ""]) => (
-                <li key={label}>
-                  <a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer"
-                    className="keycap keycap-mod keycap-mini inline-flex px-3.5 py-2 font-mono text-[11px] uppercase tracking-[0.14em]">
-                    {label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </nav>
-      </div>
-      <div className="hairline-t mt-14 flex flex-wrap items-center justify-between gap-3 pt-6 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--faint)]">
-        <span>
-            © CSEC ASTU, Adama, Ethiopia · Club photos: club's previous site, ASTU &amp; Seleda · Room plates: original generated imagery
+              </ul>
+            </div>
+
+            <div>
+              <MonoLabel>Channels</MonoLabel>
+              <ul className="mt-4 space-y-3">
+                {[
+                  ["LinkedIn", CONTACTS.linkedin],
+                  ["Telegram", CONTACTS.telegram],
+                  ["GitHub", CONTACTS.github],
+                  ["Email", `mailto:${CONTACTS.email}`],
+                ].map(([label = "", href = ""]) => (
+                  <li key={label}>
+                    <a
+                      href={href}
+                      target={href.startsWith("http") ? "_blank" : undefined}
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 text-sm text-[var(--dim)] transition-colors hover:text-[var(--accent)]"
+                    >
+                      {label}
+                      {href.startsWith("http") && <ExternalIcon className="h-3 w-3 opacity-60" />}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </nav>
+        </div>
+
+        <div className="hairline-t mt-14 flex flex-wrap items-center justify-between gap-4 pt-6 font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--faint)]">
+          <span>
+            © {new Date().getFullYear()} CSEC ASTU · Adama, Ethiopia
           </span>
-        <span>
-          Think · Create · Solve <span className="text-[var(--accent)]">●</span> csec-astu.org
-        </span>
+          <span>
+            Built by{" "}
+            <a
+              href={CONTACTS.github}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[var(--dim)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent)]"
+            >
+              CSEC ASTU Development Division
+            </a>
+          </span>
+        </div>
       </div>
     </footer>
   );

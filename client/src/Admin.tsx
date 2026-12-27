@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ContentItem, type ContentKind } from "./api";
+import { api, type ContentItem, type ContentKind, type DataSource } from "./api";
 
 import { MonoLabel, Reveal, SampleBadge, type View } from "./ui";
 
@@ -40,7 +40,7 @@ const emptyDraft = (kind: Kind): Draft => ({
   status: "draft",
 });
 
-export function AdminPage({ go }: { go: (v: View) => void }) {
+export function AdminPage({ go }: { go: (v: View) => void; dataSource?: DataSource }) {
   const [tab, setTab] = useState<"content" | "inquiries" | "notes">("content");
   // Server-enforced gate: admin actions require the verified site owner.
   // This probe decides which face to show; it grants nothing by itself.

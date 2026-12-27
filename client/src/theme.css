@@ -1,10 +1,4 @@
-/* Fonts load from index.html <link> (parallel, reduced weights), 
-   a CSS @import here would serialize behind the bundle. */
 @import "tailwindcss";
-
-.pt-safe {
-  padding-top: max(0.875rem, env(safe-area-inset-top));
-}
 
 @theme {
   --text-xs: 12px;
@@ -31,32 +25,25 @@
 
 :root {
   color-scheme: dark;
-  --bg: #05080d;
-  --bg-2: #080d14;
-  --surface: #0a1018;
-  --surface-2: #0e1622;
-  --text: #eef2ee;
-  --dim: #aebbb1;
-  --faint: #7e9084;
-  --border: #1c2620;
-  --border-strong: #2b3a31;
+  --bg: #070a0f;
+  --bg-2: #0c1118;
+  --surface: #101620;
+  --surface-2: #151e2a;
+  --text: #eef2ef;
+  --dim: #a8b5ad;
+  --faint: #76857c;
+  --border: rgba(238, 242, 239, 0.11);
+  --border-strong: rgba(238, 242, 239, 0.22);
   --accent: #3dff7a;
-  --accent-dim: #1d7a3f;
+  --accent-dim: #1c7c41;
   --on-accent: #04140a;
-  --radius: 10px;
-  --space-surface: var(--surface);
-  --space-surface-alt: var(--surface-2);
-  --space-muted: var(--dim);
-  --space-border: var(--border);
-  --space-accent: var(--accent);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html {
   background: var(--bg);
-  /* clip, not hidden: hidden on body creates a nested scroll container
-     that breaks window scrolling and sticky in the shell iframe. */
   overflow-x: clip;
+  scroll-behavior: smooth;
 }
 
 body {
@@ -64,7 +51,12 @@ body {
   color: var(--text);
   font-family: var(--font-display);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   overflow-x: clip;
+}
+
+.pt-safe {
+  padding-top: max(0.875rem, env(safe-area-inset-top));
 }
 
 ::selection {
@@ -77,181 +69,178 @@ body {
   outline-offset: 3px;
 }
 
-@layer base {
-  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
-    min-height: 2.25rem;
-  }
+/* Header glass bar */
+.nav-glass {
+  background: rgba(7, 10, 15, 0.8);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
 }
 
-
-
-/* Headline line-mask reveal, scrubbed by the chapter's --enter (0..1).
-   --d staggers each line. Transform/opacity only, compositor work. */
-.mask-line {
-  display: block;
-  overflow: hidden;
-  padding-bottom: 0.08em;
-  margin-bottom: -0.08em;
-}
-.mask-line > span {
-  display: block;
-  transform: translateY(calc((1 - clamp(0, calc(var(--enter, 1) * 1.6 - var(--d, 0)), 1)) * 112%));
-}
-
-/* Secondary chapter content fades/rises on the same scrub. */
-.chapter-fade {
-  opacity: clamp(0, calc(var(--enter, 1) * 1.8 - var(--d, 0.25)), 1);
-  transform: translateY(calc((1 - clamp(0, calc(var(--enter, 1) * 1.8 - var(--d, 0.25)), 1)) * 22px));
-}
-
-/* Kinetic background numeral/word behind each chapter. */
-.bg-word {
-  -webkit-text-stroke: 1px rgba(61, 255, 122, 0.16);
-  color: transparent;
-  user-select: none;
-}
-
-/* Text roll on hover (division rows, desktop). */
-.roll { display: inline-block; overflow: hidden; vertical-align: bottom; height: 0.98em; }
-.roll > span {
-  display: block;
-  transition: transform 0.45s var(--ease);
-}
-@media (hover: hover) and (pointer: fine) {
-  .group:hover .roll > span, .group:focus-visible .roll > span {
-    transform: translateY(-100%);
-  }
-}
-
-/* Marquee strip, pure compositor transform, duplicated track. */
-@keyframes marquee-x {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-.marquee-track {
-  display: flex;
-  width: max-content;
-  animation: marquee-x 26s linear infinite;
-}
-
-/* Off-screen page sections skip layout/paint until near. */
-.cv-auto {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 600px;
-}
-
+/* Editorial typography utilities */
 .display-tight {
-  letter-spacing: -0.035em;
+  letter-spacing: -0.032em;
   line-height: 0.94;
 }
 
-.hairline-t { border-top: 1px solid var(--border); }
-.hairline-b { border-bottom: 1px solid var(--border); }
-
-.link-underline {
-  background-image: linear-gradient(currentColor, currentColor);
-  background-size: 0% 1px;
-  background-repeat: no-repeat;
-  background-position: 0 100%;
-  transition: background-size 0.45s var(--ease), color 0.25s ease;
+.hairline-t {
+  border-top: 1px solid var(--border);
 }
-.link-underline:hover { background-size: 100% 1px; }
-
-.reveal {
-  opacity: 0;
-  transform: translateY(26px);
-  transition: opacity 0.9s var(--ease), transform 0.9s var(--ease);
-}
-.reveal.is-in {
-  opacity: 1;
-  transform: none;
+.hairline-b {
+  border-bottom: 1px solid var(--border);
 }
 
-@keyframes caret-blink {
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0; }
+/* Swiss / Industrial button system */
+.btn-editorial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  padding: 0.65rem 1.25rem;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: rgba(16, 22, 32, 0.72);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease, transform 0.15s var(--ease);
+  -webkit-tap-highlight-color: transparent;
 }
-.caret { animation: caret-blink 1.1s steps(1) infinite; }
+.btn-editorial:hover {
+  border-color: var(--accent);
+  background: rgba(24, 34, 46, 0.92);
+  color: #ffffff;
+}
+.btn-editorial:active {
+  transform: translateY(1px);
+}
+.btn-editorial:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
 
-@keyframes scroll-hint {
-  0% { transform: translateY(0); opacity: 1; }
-  70% { transform: translateY(10px); opacity: 0; }
-  100% { transform: translateY(0); opacity: 0; }
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transition: color 0.2s ease;
 }
-.scroll-hint-dot { animation: scroll-hint 2.2s var(--ease) infinite; }
+.btn-ghost:hover {
+  color: var(--text);
+}
+
+/* Tactile physical keycap styling reserved strictly for the primary CTA */
+.keycap-cta {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0.68rem 1.35rem;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #52eb8b 0%, #24c260 65%, #199e4b 100%);
+  color: #04160a;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  border: 1px solid rgba(4, 24, 10, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 3px 0 #0e632f,
+    0 8px 22px rgba(36, 194, 96, 0.24);
+  transition: transform 0.12s var(--ease), box-shadow 0.12s var(--ease), filter 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.keycap-cta:hover {
+  filter: brightness(1.05);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 3px 0 #0e632f,
+    0 10px 28px rgba(61, 255, 122, 0.34);
+}
+.keycap-cta:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 1px 0 #0e632f,
+    0 4px 12px rgba(36, 194, 96, 0.2);
+}
+.keycap-cta:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* Keyboard shortcut badge */
+.kbd-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.3rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--dim);
+}
+
+/* Clean form input field */
+.field-input {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 7px;
+  background: #090d13;
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  padding: 0.65rem 0.9rem;
+  font-size: 15px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.field-input::placeholder {
+  color: var(--faint);
+}
+.field-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(61, 255, 122, 0.12);
+}
 
 input, textarea, select {
   color-scheme: dark;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  .reveal { opacity: 1; transform: none; transition: none; }
-  .caret, .scroll-hint-dot, .marquee-track { animation: none; }
-  .mask-line > span, .chapter-fade { transform: none; opacity: 1; }
+/* Subtle static vignette over the 3D scene for crisp typography legibility */
+.stage-scrim {
+  background:
+    linear-gradient(to top, rgba(7, 10, 15, 0.9) 0%, rgba(7, 10, 15, 0.45) 36%, rgba(7, 10, 15, 0.08) 62%, transparent 80%),
+    linear-gradient(to bottom, rgba(7, 10, 15, 0.48) 0%, transparent 22%),
+    radial-gradient(ellipse 98% 88% at 50% 42%, transparent 56%, rgba(5, 8, 12, 0.5) 100%);
 }
 
-/* ---- Lando-style opening: mixed type, loader theatre, kinetic band ---- */
-.font-serif-it {
-  font-family: Georgia, "Times New Roman", serif;
-  font-style: italic;
-  font-weight: 500;
-  letter-spacing: -0.015em;
-}
-.text-outline-ink {
-  color: #08130c;
-}
-@media (min-width: 640px) {
-  .text-outline-ink {
-    -webkit-text-stroke: 2px #08130c;
-    color: transparent;
-  }
-}
-.text-outline-paper {
-  -webkit-text-stroke: 1.5px rgba(238, 242, 238, 0.5);
-  color: transparent;
-}
-.text-outline-green {
-  -webkit-text-stroke: 2.5px #3dff7a;
-  color: rgba(61, 255, 122, 0.08);
-}
-@media (min-width: 640px) {
-  .text-outline-green { -webkit-text-stroke-width: 3.5px; }
+/* Chapter scrubbed typography (transform + opacity only) */
+.chapter-fade {
+  opacity: clamp(0, calc(var(--enter, 1) * 1.9 - var(--d, 0.2)), 1);
+  transform: translateY(calc((1 - clamp(0, calc(var(--enter, 1) * 1.9 - var(--d, 0.2)), 1)) * 20px));
 }
 
-/* Hero entrance: lines rise as the boot crane reveals the room, and
-   each letter assembles individually, synced to its keycap press. */
-.hero-line { display: block; }
-.hero-line > span { display: block; }
-@keyframes hero-letter-in {
-  from { transform: translateY(0.55em) rotateX(38deg) scale(0.86); }
-  to { transform: translateY(0) rotateX(0deg) scale(1); }
-}
-.is-open .hero-letter {
-  animation: hero-letter-in 0.72s var(--ease) backwards;
-  animation-delay: calc(0.04s + var(--d, 0) * 0.55s);
-}
-@keyframes hero-fade-up {
-  from { transform: translateY(18px); }
-  to { transform: none; }
-}
-.hero-fade { opacity: 1; }
-.is-open .hero-fade {
-  animation: hero-fade-up 0.7s var(--ease) forwards;
-  animation-delay: calc(var(--d, 0.4) * 0.45s);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .is-open .hero-letter { animation: none; }
-  .hero-fade { opacity: 1; animation: none; }
-}
-
-/* Living typography: each title letter is a physical object synced to
-   its keycap. Outer button = scrubbed rise (staggered, spring overshoot,
-   velocity skew, pointer parallax, room-light shadow). Inner span =
-   gradient material + grain + idle breathing + press dip. */
 .kw-letter, .hero-letter {
-  --t: clamp(0, calc(var(--enter, 1) * 1.8 - var(--d, 0)), 1);
   display: inline-block;
   font: inherit;
   letter-spacing: inherit;
@@ -261,374 +250,109 @@ input, textarea, select {
   padding: 0;
   margin: 0;
   cursor: pointer;
+  color: inherit;
+  transition: transform 0.14s var(--ease), color 0.14s ease;
   -webkit-tap-highlight-color: transparent;
-  text-shadow: calc(var(--shadowX, 10) * 0.7px) 10px 18px rgba(5, 10, 7, 0.38);
 }
-.kw-letter {
-  opacity: var(--t);
-  transform:
-    translate(
-      calc(var(--parX, 0) * var(--depth, 0) * 3px),
-      calc((1 - var(--t)) * 54px + var(--parY, 0) * var(--depth, 0) * 1.6px)
-    )
-    scale(calc(0.55 + 0.45 * var(--t) + sin(var(--t) * 3.14159) * 0.035))
-    skewX(calc(var(--vel, 0) * -3.5deg))
-    scaleY(calc(1 + var(--velAbs, 0) * 0.03));
-  transform-origin: 50% 100%;
-}
-.hero-letter {
-  transform:
-    translate(calc(var(--parX, 0) * var(--depth, 0) * 4px), calc(var(--parY, 0) * var(--depth, 0) * 2px))
-    skewX(calc(var(--vel, 0) * -2.5deg));
-}
-.kw-inner {
-  display: inline-block;
-  /* Scene-lit material without background-clip (which painted a
-     rectangular band behind the word in some renderers): green while
-     the cap is pressing, settling to paper as the letter lands. */
-  color: color-mix(in srgb, #3dff7a calc((1 - var(--t, 1)) * 75%), #eef4ee);
-  transition: transform 0.13s var(--ease);
-}
-.hero-letter .kw-inner { --t: 1; }
-.text-outline-green .hero-letter { text-shadow: none; }
-.text-outline-green .kw-inner {
-  -webkit-text-stroke: 2.5px #3dff7a;
-  color: rgba(61, 255, 122, 0.08);
-}
-@media (min-width: 640px) {
-  .text-outline-green .kw-inner { -webkit-text-stroke-width: 3.5px; }
-}
-.kw-letter:active .kw-inner, .hero-letter:active .kw-inner {
-  animation: none;
-  transform: translateY(5px) scale(0.96);
+.kw-letter:active, .hero-letter:active {
+  transform: translateY(4px) scale(0.97);
 }
 @media (hover: hover) and (pointer: fine) {
-  .kw-letter:hover .kw-inner, .hero-letter:hover .kw-inner {
-    animation: none;
-    transform: translateY(-3px);
+  .kw-letter:hover, .hero-letter:hover {
+    color: var(--accent);
+    transform: translateY(-2px);
   }
 }
-.kw-letter:focus-visible, .hero-letter:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-  border-radius: 6px;
-}
-/* Typewriter block cursor for supporting lines. */
-.type-cursor {
-  display: inline-block;
-  width: 0.52em;
-  height: 0.88em;
-  margin-left: 0.14em;
-  vertical-align: -0.1em;
-  background: var(--accent);
-  animation: caret-blink 0.9s steps(1) infinite;
-}
-.type-cursor.is-resting {
-  opacity: 0.35;
-  animation-duration: 2.4s;
-}
-@media (prefers-reduced-motion: reduce) {
-  .kw-letter { opacity: 1; transform: none; }
-  .hero-letter { transform: none; }
-  .kw-inner { animation: none; transition: none; }
-  .type-cursor { animation: none; }
-}
 
-/* Page transition between views, transform/opacity only, 450ms. */
-@keyframes page-enter {
-  from { opacity: 0; transform: translateY(18px); }
-  to { opacity: 1; transform: none; }
+/* Hero initial crisp entrance */
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
-.page-enter { animation: page-enter 0.45s var(--ease); }
-/* No fill-forwards: a retained transform would become the containing
-   block for fixed descendants (toggle, dialogs) and scroll them away. */
-@media (prefers-reduced-motion: reduce) {
-  .page-enter { animation: none; }
-}
-
-/* ---- Keycap button system: physical PBT caps, declining toward the camera ---- */
-.keycap {
-  position: relative;
-  border-radius: 9px;
-  background:
-    radial-gradient(ellipse 90% 70% at 50% 38%, rgba(255,255,255,0.13), transparent 62%),
-    linear-gradient(180deg, #565e64 0%, #42494f 52%, #31373d 100%);
-  color: #f2f7f2;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    inset 0 -10px 14px rgba(0, 0, 0, 0.36),
-    0 4px 0 #141c23,
-    0 7px 14px rgba(0, 0, 0, 0.42);
-  min-height: 44px;
-  transition: transform 0.12s var(--ease), box-shadow 0.12s var(--ease), filter 0.2s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-.keycap::before {
-  content: attr(data-legend);
-  position: absolute;
-  top: 5px;
-  left: 9px;
-  font-family: var(--font-mono);
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  opacity: 0.55;
-  pointer-events: none;
-}
-.keycap:hover, .keycap:focus-visible {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    inset 0 -9px 14px rgba(0, 0, 0, 0.3),
-    0 4px 0 #1a232b,
-    0 0 0 1px rgba(61, 255, 122, 0.6),
-    0 10px 24px rgba(61, 255, 122, 0.22);
-}
-.keycap:active {
-  transform: translateY(3px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    inset 0 -6px 10px rgba(0, 0, 0, 0.34),
-    0 1px 0 #1a232b,
-    0 3px 8px rgba(0, 0, 0, 0.4),
-    0 0 18px rgba(61, 255, 122, 0.35);
-}
-.keycap:disabled { opacity: 0.5; pointer-events: none; }
-.keycap-enter {
-  background:
-    radial-gradient(ellipse 90% 70% at 50% 38%, rgba(255,255,255,0.22), transparent 62%),
-    linear-gradient(180deg, #46d97c 0%, #2cb85e 55%, #1d9c4a 100%);
-  color: #04140a;
-  border-color: rgba(4, 20, 10, 0.35);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    inset 0 -9px 14px rgba(4, 60, 28, 0.35),
-    0 4px 0 #0d5c2a,
-    0 8px 18px rgba(0, 0, 0, 0.42);
-}
-.keycap-enter:hover, .keycap-enter:focus-visible {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -9px 14px rgba(4, 60, 28, 0.35),
-    0 4px 0 #0d5c2a,
-    0 0 0 1px rgba(61, 255, 122, 0.8),
-    0 12px 28px rgba(61, 255, 122, 0.35);
-}
-.keycap-enter:active {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    inset 0 -6px 10px rgba(4, 60, 28, 0.4),
-    0 1px 0 #0d5c2a,
-    0 3px 8px rgba(0, 0, 0, 0.4);
-}
-.keycap-mod {
-  background:
-    radial-gradient(ellipse 90% 70% at 50% 38%, rgba(255,255,255,0.1), transparent 62%),
-    linear-gradient(180deg, #33373b 0%, #26292d 55%, #1b1e21 100%);
-}
-.keycap-nav { min-height: 40px; padding: 0.55rem 0.9rem; }
-.keycap-mini { min-height: 36px; border-radius: 7px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.24), inset 0 -6px 10px rgba(0,0,0,0.3), 0 3px 0 #1a232b, 0 5px 10px rgba(0,0,0,0.4); }
-.keycap-mini:active { transform: translateY(2px); }
-/* Letter cap chip inside division rows */
-.keycap-letter {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  flex-shrink: 0;
-  border-radius: 6px;
-  background:
-    radial-gradient(ellipse 90% 70% at 50% 38%, rgba(255,255,255,0.13), transparent 62%),
-    linear-gradient(180deg, #565e64, #31373d);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -6px 9px rgba(0,0,0,0.3), 0 3px 0 #1a232b;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 700;
-  color: #f2f7f2;
-  transition: transform 0.12s var(--ease), box-shadow 0.12s var(--ease);
-}
-.group:active .keycap-letter, .group:focus-visible .keycap-letter {
-  transform: translateY(2px);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 1px 0 #1a232b, 0 0 14px rgba(61,255,122,0.4);
-}
-@media (prefers-reduced-motion: reduce) {
-  .keycap, .keycap-letter { transition: none; }
-  .keycap:active, .keycap-mini:active { transform: none; }
-}
-
-/* Recessed switch well: form fields sit in the plate the keycaps press into. */
-.keywell {
-  border-radius: 9px;
-  background: linear-gradient(180deg, #0a0f14 0%, #111922 100%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow:
-    inset 0 3px 8px rgba(0, 0, 0, 0.65),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.07),
-    0 1px 0 rgba(255, 255, 255, 0.05);
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
-}
-.keywell:focus {
-  outline: none;
-  border-color: rgba(61, 255, 122, 0.65);
-  box-shadow:
-    inset 0 3px 8px rgba(0, 0, 0, 0.65),
-    0 0 0 1px rgba(61, 255, 122, 0.45),
-    0 0 18px rgba(61, 255, 122, 0.18);
-}
-
-/* Legend sits in the cap's top-left corner; label clears it. */
-.keycap[data-legend] { padding-top: 1.2rem; }
-.keycap-mini[data-legend] { padding-top: 0.95rem; }
-
-/* Phone typography: same living letters, no animated drop-shadow
-   filters (a full-word filter repaint per frame on a phone GPU). */
-
-/* Photographic room plates behind the 3D desk: no blur, the room
-   reads crisp and real behind the desk, with only a mild grade
-   to sit in the same light. Dropping the blur also drops a
-   full-screen filter pass on phone GPUs. */
-.room-plate {
-  filter: contrast(1.04) saturate(1.03);
-  will-change: transform, opacity;
-}
-/* Cinematic frame: letterbox bars close during chapter travel
-   and retract for the macro hold; the focus vignette deepens on
-   the dive. Both are driven by transform/opacity from the scroll
-   timeline, never by layout or filters. */
-.cine-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 5.5dvh;
-  background: #000;
-  z-index: 30;
-  pointer-events: none;
-  will-change: transform;
-}
-.cine-bar-t { top: 0; transform: translateY(-100%); }
-.cine-bar-b { bottom: 0; transform: translateY(100%); }
-.focus-vignette {
-  background: radial-gradient(ellipse 72% 62% at 50% 44%, transparent 52%, rgba(3, 6, 5, 0.72) 100%);
-  will-change: opacity;
-}
-/* Foreground depth during chapter travel: two soft dark shapes at
-   the frame edges, like passing a door frame and a plant, heavily
-   blurred by their gradients alone (no live filter). Driven by
-   opacity and transform from the scroll timeline. */
-.fg-shapes {
-  background:
-    radial-gradient(ellipse 46% 78% at -12% 62%, rgba(4, 7, 6, 0.88) 0%, rgba(4, 7, 6, 0.45) 46%, transparent 72%),
-    radial-gradient(ellipse 40% 66% at 112% 30%, rgba(4, 7, 6, 0.82) 0%, rgba(4, 7, 6, 0.4) 48%, transparent 74%),
-    radial-gradient(ellipse 60% 30% at 50% 116%, rgba(4, 7, 6, 0.7) 0%, transparent 70%);
-  will-change: opacity, transform;
-}
-/* Title light sweep: when a chapter settles, a soft highlight
-   travels across the huge word once, letter by letter, like the
-   room light catching the caps. Text-shadow only, one pass. */
-@keyframes title-sweep {
-  0% { text-shadow: -16px 6px 22px rgba(61, 255, 122, 0); }
-  35% { text-shadow: 0 4px 26px rgba(61, 255, 122, 0.45); }
-  100% { text-shadow: 16px 6px 22px rgba(61, 255, 122, 0); }
-}
-.is-active .kw-letter {
-  animation: title-sweep 1.5s var(--ease) both;
-  animation-delay: calc(0.35s + var(--d, 0) * 1.1s);
-}
-@media (prefers-reduced-motion: reduce) {
-  .cine-bar, .focus-vignette, .fg-shapes { display: none; }
-  .is-active .kw-letter { animation: none; }
-}
-/* Static film grain unifying plate and desk. One tiled noise layer,
-   no animation, no blend mode. */
-.film-grain {
-  opacity: 0.034;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* Chapter keycaps and polaroid (transform/opacity only). */
-/* Keyword keycap plane declining toward the camera (CSS 3D). */
-.fallback-keys {
-  perspective: 620px;
-  transform-style: preserve-3d;
-}
-@keyframes fallback-key-press {
-  0% { opacity: 0; transform: rotateX(26deg) translateY(-14px); }
-  55% { opacity: 1; transform: rotateX(18deg) translateY(3px); }
-  100% { opacity: 1; transform: rotateX(18deg) translateY(0); }
-}
-.fallback-key {
-  transform-origin: 50% 100%;
-  animation: fallback-key-press 0.55s var(--ease) both;
+.hero-enter {
+  animation: hero-in 0.7s var(--ease) both;
   animation-delay: calc(var(--d, 0) * 1s);
 }
-@keyframes fallback-polaroid-in {
-  from { opacity: 0; translate: 0 -18px; }
-  to { opacity: 1; translate: 0 0; }
+
+/* Scroll reveal wrapper */
+.reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  transition: opacity 0.75s var(--ease), transform 0.75s var(--ease);
 }
-.fallback-polaroid {
-  animation: fallback-polaroid-in 0.7s var(--ease) both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .fallback-key, .fallback-polaroid { animation: none; }
-}
-/* Phone paint budget: keycaps keep their shape with two shadows
-   instead of six layered ones; living letters stop breathing
-   (dozens of infinite transform layers); no animated filters. */
-@media (pointer: coarse) {
-  .keycap {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.28),
-      inset 0 -8px 12px rgba(0, 0, 0, 0.34),
-      0 4px 0 #141c23,
-      0 6px 14px rgba(0, 0, 0, 0.4);
-  }
-  .keycap-enter {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.5),
-      inset 0 -8px 12px rgba(4, 60, 28, 0.35),
-      0 4px 0 #0d5c2a,
-      0 6px 14px rgba(0, 0, 0, 0.38);
-  }
-  .chapter-fade, .mask-line > span { will-change: auto; }
+.reveal.is-in {
+  opacity: 1;
+  transform: none;
 }
 
-/* Boot sequence layers over the 3D scene: room dim that blooms in,
-   letterbox bars that retract at the crane reveal, hero held back
-   until its letters assemble. Transform and opacity only. */
-.boot-dim {
-  background: #04070a;
-  opacity: 0.52;
+/* Subpage enter transition */
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
-.boot-dim.is-blooming {
-  animation: boot-bloom 3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.page-enter {
+  animation: page-enter 0.35s var(--ease);
 }
-@keyframes boot-bloom {
-  0% { opacity: 0.52; }
-  45% { opacity: 0.34; }
-  100% { opacity: 0; }
+
+/* Subtle horizontal marquee strip */
+@keyframes marquee-x {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
 }
-.boot-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 9dvh;
-  background: #000;
-  z-index: 30;
-  pointer-events: none;
-  transition: transform 0.9s cubic-bezier(0.76, 0, 0.24, 1);
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee-x 32s linear infinite;
 }
-.boot-bar-t { top: 0; }
-.boot-bar-b { bottom: 0; }
-.boot-bar-t.is-retracted { transform: translateY(-101%); }
-.boot-bar-b.is-retracted { transform: translateY(101%); }
-.boot-hidden {
-  opacity: 0 !important;
-  pointer-events: none !important;
+
+/* Subtle scroll dot pulse */
+@keyframes scroll-hint {
+  0% { transform: translateY(0); opacity: 1; }
+  70% { transform: translateY(6px); opacity: 0.2; }
+  100% { transform: translateY(0); opacity: 1; }
 }
+.scroll-hint-dot {
+  animation: scroll-hint 2s var(--ease) infinite;
+}
+
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 560px;
+}
+
+/* Text roll hover on desktop division rows */
+.roll {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  height: 1.02em;
+}
+.roll > span {
+  display: block;
+  transition: transform 0.38s var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .group:hover .roll > span,
+  .group:focus-visible .roll > span {
+    transform: translateY(-100%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .boot-dim, .boot-bar { display: none; }
-  .boot-hidden { opacity: 1 !important; pointer-events: none !important; }
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .hero-enter, .page-enter, .marquee-track, .scroll-hint-dot { animation: none; }
+  .chapter-fade { opacity: 1; transform: none; }
 }
