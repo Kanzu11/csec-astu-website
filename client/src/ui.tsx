@@ -24,6 +24,35 @@ export function getScroller(from?: Element | null): HTMLElement {
   return (document.scrollingElement as HTMLElement) ?? document.documentElement;
 }
 
+export function isDocScroller(el: HTMLElement): boolean {
+  return (
+    el === document.documentElement ||
+    el === document.body ||
+    el === document.scrollingElement
+  );
+}
+
+export function getScrollEventTarget(scroller: HTMLElement): EventTarget {
+  return isDocScroller(scroller) ? window : scroller;
+}
+
+export function getScrollTop(scroller: HTMLElement): number {
+  return isDocScroller(scroller) ? window.scrollY : scroller.scrollTop;
+}
+
+export function getViewportHeight(scroller: HTMLElement): number {
+  return isDocScroller(scroller) ? window.innerHeight : scroller.clientHeight;
+}
+
+export function scrollToTop(
+  scroller: HTMLElement,
+  top: number,
+  behavior: ScrollBehavior,
+): void {
+  if (isDocScroller(scroller)) window.scrollTo({ top, behavior });
+  else scroller.scrollTo({ top, behavior });
+}
+
 export const CONTACTS = {
   email: "astu.csec@astu.edu.et",
   linkedin: "https://www.linkedin.com/company/csec-astu",

@@ -2,7 +2,15 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import { Home } from "./Home";
-import { Footer, getScroller, Wordmark, type View } from "./ui";
+import {
+  Footer,
+  getScroller,
+  getScrollEventTarget,
+  getScrollTop,
+  scrollToTop,
+  Wordmark,
+  type View,
+} from "./ui";
 
 const WorkPage = lazy(() =>
   import("./Pages").then((m) => ({ default: m.WorkPage })),
@@ -76,7 +84,7 @@ export function App() {
       if (replace) window.history.replaceState({ view: v }, "", `${nextPath}${search}`);
       else window.history.pushState({ view: v }, "", `${nextPath}${search}`);
     }
-    getScroller(rootRef.current).scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    scrollToTop(getScroller(rootRef.current), 0, "instant" as ScrollBehavior);
   }, []);
 
   useEffect(() => {
@@ -118,17 +126,18 @@ export function App() {
 
   useEffect(() => {
     const scroller = getScroller(rootRef.current);
-    let last = scroller.scrollTop > 40;
+    const target = getScrollEventTarget(scroller);
+    let last = getScrollTop(scroller) > 40;
     setScrolled(last);
     const onScroll = () => {
-      const next = scroller.scrollTop > 40;
+      const next = getScrollTop(scroller) > 40;
       if (next !== last) {
         last = next;
         setScrolled(next);
       }
     };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => scroller.removeEventListener("scroll", onScroll);
+    target.addEventListener("scroll", onScroll, { passive: true });
+    return () => target.removeEventListener("scroll", onScroll);
   }, [view]);
 
   return (

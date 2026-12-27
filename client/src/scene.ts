@@ -787,7 +787,7 @@ const ROOMS: RoomRig[] = [
   { key: "#dceaff", keyIntensity: 3.2, keyPos: [7, 7.5, 3.5], hemiSky: "#e4edff", hemiGround: "#313948", hemiIntensity: 0.65, exposure: 1.08, env: 0.68, fog: "#141a22", accent: 0.72 },
   { key: "#cfe6ff", keyIntensity: 3.4, keyPos: [5.5, 8.5, 2.5], hemiSky: "#deeeff", hemiGround: "#2c363e", hemiIntensity: 0.68, exposure: 1.1, env: 0.7, fog: "#12181f", accent: 0.82 },
   { key: "#ff9e56", keyIntensity: 2.8, keyPos: [-6, 3.6, 3.5], hemiSky: "#4a5f9c", hemiGround: "#1e1712", hemiIntensity: 0.56, exposure: 1.06, env: 0.58, fog: "#0e1322", accent: 1.15 },
-  { key: "#ffefda", keyIntensity: 3.7, keyPos: [7.5, 6.5, 4.5], hemiSky: "#fff6e8", hemiGround: "#4b4036", hemiIntensity: 0.88, exposure: 1.15, env: 0.78, fog: "#1a1714", accent: 0.48 },
+  { key: "#ffefda", keyIntensity: 4.1, keyPos: [7.5, 6.5, 4.5], hemiSky: "#fff6e8", hemiGround: "#4b4036", hemiIntensity: 0.96, exposure: 1.22, env: 0.86, fog: "#1a1714", accent: 0.48 },
 ];
 
 // One continuous camera spline through the five rooms. Each keyframe

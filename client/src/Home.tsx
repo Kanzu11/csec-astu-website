@@ -16,9 +16,14 @@ import {
   ArrowIcon,
   CONTACTS,
   getScroller,
+  getScrollEventTarget,
+  getScrollTop,
+  getViewportHeight,
+  isDocScroller,
   Marquee,
   MonoLabel,
   SampleBadge,
+  scrollToTop,
   type Item,
   type View,
 } from "./ui";
@@ -527,14 +532,16 @@ export function Home({
     const wrap = wrapRef.current;
     if (!wrap) return;
     const scroller = getScroller(wrap);
+    const eventTarget = getScrollEventTarget(scroller);
     let wrapTop = 0;
     let total = 1;
     const measure = () => {
-      wrapTop =
-        wrap.getBoundingClientRect().top -
-        scroller.getBoundingClientRect().top +
-        scroller.scrollTop;
-      total = Math.max(1, wrap.offsetHeight - scroller.clientHeight);
+      wrapTop = isDocScroller(scroller)
+        ? wrap.getBoundingClientRect().top + window.scrollY
+        : wrap.getBoundingClientRect().top -
+          scroller.getBoundingClientRect().top +
+          scroller.scrollTop;
+      total = Math.max(1, wrap.offsetHeight - getViewportHeight(scroller));
     };
     measure();
 
@@ -549,7 +556,7 @@ export function Home({
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const readTarget = () => {
-      const raw = ((scroller.scrollTop - wrapTop) / total) * (LAST + 1) - 1;
+      const raw = ((getScrollTop(scroller) - wrapTop) / total) * (LAST + 1) - 1;
       targetPos = Math.max(-1, Math.min(LAST, raw));
     };
 
@@ -675,11 +682,11 @@ export function Home({
       schedule();
     };
     schedule();
-    scroller.addEventListener("scroll", schedule, { passive: true });
+    eventTarget.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", onResize);
     return () => {
       if (raf) cancelAnimationFrame(raf);
-      scroller.removeEventListener("scroll", schedule);
+      eventTarget.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", onResize);
     };
   }, []);
@@ -688,12 +695,13 @@ export function Home({
     const wrap = wrapRef.current;
     if (!wrap) return;
     const scroller = getScroller(wrap);
-    const wrapTop =
-      wrap.getBoundingClientRect().top -
-      scroller.getBoundingClientRect().top +
-      scroller.scrollTop;
-    const total = wrap.offsetHeight - scroller.clientHeight;
-    scroller.scrollTo({ top: wrapTop + ((i + 1) / (LAST + 1)) * total, behavior: "smooth" });
+    const wrapTop = isDocScroller(scroller)
+      ? wrap.getBoundingClientRect().top + window.scrollY
+      : wrap.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top +
+        scroller.scrollTop;
+    const total = wrap.offsetHeight - getViewportHeight(scroller);
+    scrollToTop(scroller, wrapTop + ((i + 1) / (LAST + 1)) * total, "smooth");
   }, []);
 
   const diveIn = useCallback(() => jumpTo(0), [jumpTo]);
@@ -1149,7 +1157,7 @@ className={`absolute right-3 top-1/2 z-40 hidden -translate-y-1/2 transition-opa
                   aria-current={active === i ? "true" : undefined}
                   className={`keycap keycap-mod keycap-mini px-2.5 py-1.5 text-left font-mono text-[11px] tracking-[0.14em] ${
                     active === i
-                      ? "translate-x-1 text-[var(--accent)]"
+                      ? "translate-x-1 !border-[var(--accent)] text-[var(--accent)] shadow-[0_0_16px_rgba(61,255,122,0.26)]"
                       : "text-[var(--faint)] hover:text-[var(--text)]"
                   }`}
                 >
