@@ -560,7 +560,7 @@ export function Home({
       if (Number.isNaN(pos) || reduced) {
         pos = targetPos;
       } else {
-        const k = 1 - Math.exp(-dt / 28);
+        const k = 1 - Math.exp(-dt / 18);
         pos += (targetPos - pos) * k;
         if (Math.abs(targetPos - pos) < 0.00025) pos = targetPos;
       }
@@ -774,7 +774,6 @@ const chapterCls =
                 "linear-gradient(to top, rgba(6,8,7,0.92) 0%, rgba(6,8,7,0.47) 36%, rgba(6,8,7,0.1) 60%, transparent 76%), linear-gradient(to bottom, rgba(6,8,7,0.38) 0%, transparent 22%), radial-gradient(ellipse 105% 90% at 50% 42%, transparent 58%, rgba(4,6,5,0.44) 100%)",
             }}
           />
-          <div aria-hidden="true" className="film-grain pointer-events-none absolute inset-0 z-[8]" />
           {/* Rack-focus vignette: deepens on the macro dive so the
               room falls off while the declined caps stay sharp. */}
           <div

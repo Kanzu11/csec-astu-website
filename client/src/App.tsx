@@ -145,9 +145,9 @@ export function App() {
       <header
         className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${
           menuOpen
-            ? "border-b border-[var(--border)] bg-[#05080d]/96 backdrop-blur-md"
+            ? "border-b border-[var(--border)] bg-[#05080d]/98"
             : scrolled || view !== "home"
-              ? "border-b border-[var(--border)] bg-[#05080d]/84 backdrop-blur-md"
+              ? "border-b border-[var(--border)] bg-[#05080d]/92"
               : "bg-gradient-to-b from-[#05080d]/70 to-transparent"
         }`}
       >

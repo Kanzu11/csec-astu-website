@@ -947,29 +947,26 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   const key = new THREE.DirectionalLight(ROOMS[0]!.key, 3.4);
   key.position.set(...ROOMS[0]!.keyPos);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  key.shadow.camera.left = -6.2;
-  key.shadow.camera.right = 6.2;
-  key.shadow.camera.top = 6;
-  key.shadow.camera.bottom = -3.5;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.left = -5.4;
+  key.shadow.camera.right = 5.4;
+  key.shadow.camera.top = 5.2;
+  key.shadow.camera.bottom = -2.8;
   key.shadow.camera.near = 1;
   key.shadow.camera.far = 26;
-  key.shadow.bias = -0.0004;
+  key.shadow.bias = -0.0005;
   key.shadow.normalBias = 0.025;
-  key.shadow.radius = 5;
+  key.shadow.radius = 4;
   key.target.position.set(0.2, 0.6, 0);
   scene.add(key, key.target);
   const rim = new THREE.DirectionalLight("#e8f2ff", 1.05);
   rim.position.set(4, 5, -7);
   scene.add(rim);
-  // Monitor spill is mostly neutral white with a green tint, the
-  // way a real screen lights a desk, never a green wash.
-  const screenGlow = new THREE.PointLight("#dcffe6", 5.5, 8.5, 1.8);
-  screenGlow.position.set(-0.2, 2.2, 0.4);
+  // Consolidate practical fill into two PointLights (screenGlow + wallBiasLight)
+  // while additive halo/spill planes carry local RGB accents at near-zero GPU cost.
+  const screenGlow = new THREE.PointLight("#e4ffec", 6.2, 9.5, 1.65);
+  screenGlow.position.set(-0.2, 2.55, 0.55);
   scene.add(screenGlow);
-  const backlight = new THREE.PointLight("#3dff7a", 1.6, 4.2, 2);
-  backlight.position.set(0, 0.75, 1.15);
-  scene.add(backlight);
 
   // Photographic material scans (oak, woven fabric, matte ABS) as
   // PBR colour + bump. They stream in behind the boot; the canvas
@@ -1122,7 +1119,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     envMapIntensity: 0.6,
   });
   const slats = new THREE.InstancedMesh(slatGeo, slatMat, slatCount);
-  slats.castShadow = true;
+  slats.castShadow = false;
   slats.receiveShadow = true;
   const slatDummy = new THREE.Object3D();
   for (let i = 0; i < slatCount; i++) {
@@ -1789,12 +1786,13 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   // ---------- monitor ----------
   const photoImages: Array<HTMLImageElement | null> = opts.photos.map(() => null);
   const screenCanvas = document.createElement("canvas");
-  screenCanvas.width = 1024;
-  screenCanvas.height = 576;
+  screenCanvas.width = 768;
+  screenCanvas.height = 432;
   const screenCtx = screenCanvas.getContext("2d")!;
+  screenCtx.scale(0.75, 0.75);
   const screenTex = new THREE.CanvasTexture(screenCanvas);
   screenTex.colorSpace = THREE.SRGBColorSpace;
-  screenTex.anisotropy = 8;
+  screenTex.anisotropy = 4;
   let screenChapter = 0;
   let screenOn = 1;
   // Screen life state: on a chapter change the terminal types its
@@ -2051,9 +2049,6 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   barDiffuser.position.set(0, -0.052, 0.02);
   lightBar.add(barDiffuser);
   monitor.add(lightBar);
-  const taskLight = new THREE.PointLight("#ffe9c8", 2.0, 5.8, 1.7);
-  taskLight.position.set(-0.22, 3.62, 0.42);
-  scene.add(taskLight);
   const powerLed = new THREE.Mesh(
     new THREE.CircleGeometry(0.028, 16),
     new THREE.MeshBasicMaterial({ color: "#3dff7a" }),
@@ -2322,9 +2317,6 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     fans.push(rotor);
     tower.add(fan);
   }
-  const towerGlow = new THREE.PointLight("#3dff7a", 2.4, 3.4, 2);
-  towerGlow.position.set(-0.5, 2.1, 0.5);
-  tower.add(towerGlow);
   // Tempered glass side with edge tint + thumbscrews.
   const glass = new THREE.Mesh(
     new THREE.PlaneGeometry(TD - 0.06, TH - 0.06),
@@ -2771,7 +2763,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       envMapIntensity: 1.08,
     });
     const mesh = new THREE.Mesh(kwShellGeo, mat);
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     group.add(mesh);
     // Underside: wall frame, recessed cavity roof, reinforcing
@@ -2790,7 +2782,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     });
     const wall = new THREE.Mesh(kwWallGeo, undersideMat);
     wall.position.y = 0.035;
-    wall.castShadow = true;
+    wall.castShadow = false;
     wall.receiveShadow = true;
     group.add(wall);
     const cavity = new THREE.Mesh(
@@ -2808,7 +2800,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     group.add(ribA, ribB);
     const boss = new THREE.Mesh(kwBossGeo, undersideMat);
     boss.position.y = -0.015;
-    boss.castShadow = true;
+    boss.castShadow = false;
     group.add(boss);
     const socketMat = std({ color: "#090c0f", roughness: 0.8, envMapIntensity: 0.2 });
     const socketA = new THREE.Mesh(kwSocketGeoA, socketMat);
@@ -2949,15 +2941,20 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
 
   let baseFov = 34;
   const isPhone = () => canvas.clientWidth < 760;
-  const dprTiers = () => (isPhone() ? [1.35, 1.15, 1.0, 0.85] : [1.75, 1.5, 1.25, 1.0]);
+  const dprTiers = () => (isPhone() ? [1.25, 1.05, 0.9, 0.8] : [1.5, 1.25, 1.0, 0.85]);
   let dprTier = 0;
   let slowFrames = 0;
   let lastDropAt = 0;
   let visible = true;
   let shadowsDirty = true;
-  let lastShadowLift = -1;
   const lastShadowKeyPos = new THREE.Vector3(999, 999, 999);
   let canvasRect = canvas.getBoundingClientRect();
+
+  // Pre-build remaining room reflection envs staggered after mount so PMREM never stalls mid-scroll.
+  const envTimers: number[] = [];
+  for (let idx = 1; idx < ROOMS.length; idx++) {
+    envTimers.push(window.setTimeout(() => { if (!disposed) buildStudioEnv(idx); }, 250 + idx * 140));
+  }
 
   const applySize = () => {
     const w = Math.max(1, canvas.clientWidth);
@@ -2970,7 +2967,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     baseFov = camera.aspect < 0.8 ? 54 : camera.aspect < 1.2 ? 44 : 34;
     camera.fov = baseFov;
     camera.updateProjectionMatrix();
-    key.shadow.mapSize.set(isPhone() ? 1024 : 2048, isPhone() ? 1024 : 2048);
+    key.shadow.mapSize.set(isPhone() ? 768 : 1024, isPhone() ? 768 : 1024);
     if (key.shadow.map) {
       key.shadow.map.dispose();
       key.shadow.map = null;
@@ -3016,20 +3013,16 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       bgColor.copy(scene.fog.color);
     }
     const accent = lerp(a.accent, b.accent, frac);
-    backlight.intensity = 0.55 * accent;
-    towerGlow.intensity = 2.0 * accent;
     (ledStrip.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.5 * accent;
-    // Sync studio window bays, warm wall bias, and monitor task light with room rig.
-    const leftActive = key.position.x < 0 ? 1 : 0;
+    // Sync studio window bays and warm wall bias with room rig.
     const winLeft = lerp(0.18, 0.92, clamp(1 - key.position.x / 5));
     const winRight = lerp(0.18, 0.92, clamp(1 + key.position.x / 5));
     winGlowLeftMat.color.copy(key.color);
     winGlowLeftMat.opacity = winLeft;
     winGlowRightMat.color.copy(key.color);
     winGlowRightMat.opacity = winRight;
-    wallBiasLight.intensity = lerp(1.6, 3.1, clamp((accent - 0.48) / 0.65));
+    wallBiasLight.intensity = lerp(2.2, 3.8, clamp((accent - 0.48) / 0.65));
     wallBiasMat.opacity = lerp(0.14, 0.28, clamp((accent - 0.48) / 0.65));
-    taskLight.intensity = lerp(1.7, 2.6, clamp((accent - 0.48) / 0.65)) * (leftActive ? 1 : 0.94);
     // Light shaft follows the room: window side, tilt, tint and
     // strength, crossfading with the key light so the shaft and
     // the shadows always come from the same window. Chapter
@@ -3278,7 +3271,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     const typedNow = Math.min(cmdLen, Math.floor(sinceScreenChange / 58));
     const cursorNow =
       sinceScreenChange > 1500 || Math.floor(sinceScreenChange / 460) % 2 === 0 ? 1 : 0;
-    const fadeBucket = Math.min(12, Math.floor(sinceScreenChange / 55));
+    const fadeBucket = Math.min(6, Math.floor(sinceScreenChange / 110));
     const screenKey = `${screenChapter}|${typedNow}|${cursorNow}|${fadeBucket}|${nextOn.toFixed(2)}`;
     if (screenKey !== lastScreenKey) {
       lastScreenKey = screenKey;
@@ -3286,7 +3279,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       drawScreen(now);
     }
     const transitionFlash = bump(clamp((Math.abs(progress - center) - 0.3) / 0.2));
-    screenGlow.intensity = 3.1 * screenOn + transitionFlash * 2.2;
+    screenGlow.intensity = 3.8 * screenOn + transitionFlash * 2.2 + accent * 0.7;
     spillMat.opacity = 0.1 * screenOn + transitionFlash * 0.07;
 
     // Polaroid prints swap per chapter with a small lift.
@@ -3513,22 +3506,13 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
 
     if (
       shadowsDirty ||
-      key.position.distanceToSquared(lastShadowKeyPos) > 0.0005 ||
-      Math.abs(lift - lastShadowLift) > 0.012
+      key.position.distanceToSquared(lastShadowKeyPos) > 0.25
     ) {
       renderer.shadowMap.needsUpdate = true;
       lastShadowKeyPos.copy(key.position);
-      lastShadowLift = lift;
       shadowsDirty = false;
     }
     renderer.render(scene, camera);
-    canvas.dataset.drawCalls = String(renderer.info.render.calls);
-    canvas.dataset.triangles = String(renderer.info.render.triangles);
-    canvas.dataset.macro = macroW.toFixed(2);
-    canvas.dataset.kwLift = lift.toFixed(2);
-    canvas.dataset.cameraZ = camera.position.z.toFixed(2);
-    canvas.dataset.cameraX = camera.position.x.toFixed(2);
-    canvas.dataset.progress = progress.toFixed(2);
   };
 
   function frame(now: number) {
@@ -3536,11 +3520,10 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     if (disposed || !visible) return;
     const dt = lastFrameAt ? now - lastFrameAt : 16;
     lastFrameAt = now;
-    // Adaptive pixel ratio: drop a tier only under sustained load,
-    // never pause the scene or swap in a lesser experience.
-    if (dt > 27 && dt < 90) slowFrames += 1;
+    // Adaptive pixel ratio: drop a tier promptly under sustained load.
+    if (dt > 22 && dt < 90) slowFrames += 1;
     else slowFrames = Math.max(0, slowFrames - 1);
-    if (slowFrames > 26 && dprTier < 3 && now - lastDropAt > 3000) {
+    if (slowFrames > 12 && dprTier < 3 && now - lastDropAt > 1800) {
       dprTier += 1;
       lastDropAt = now;
       slowFrames = 0;
@@ -3688,6 +3671,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     },
     dispose() {
       disposed = true;
+      envTimers.forEach((t) => window.clearTimeout(t));
       if (raf) cancelAnimationFrame(raf);
       resizeObserver.disconnect();
       canvas.removeEventListener("pointerdown", onPointerDown);
