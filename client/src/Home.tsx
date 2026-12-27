@@ -9,10 +9,9 @@ import {
 import { CHAPTER_PHOTO, CHAPTER_PHOTO_B, CLUB_PHOTOS, MATERIAL_TEXTURES, ROOM_PLATES } from "./photos";
 import type { SceneHandle } from "./scene";
 
-/** Room base colours under the photographic plates. The stage paints
- *  this before the first plate decodes, so the hero is a lit room
- *  from the first frame, never a blank wall. */
-const ROOM_BG = ["#8a7a5e", "#3c4654", "#54626e", "#26304e", "#7d6f5c"];
+/** Deep cinematic studio base colours under the 3D scene while WebGL
+ *  loads, matching the five lighting moods without flashing flat tan. */
+const ROOM_BG = ["#15120f", "#12171e", "#0f141a", "#0c101b", "#151310"];
 import {
   ArrowIcon,
   CONTACTS,
@@ -351,7 +350,6 @@ export function Home({ items, go, spotlightVisible = true }: { items: Item[]; go
   const wrapRef = useRef<HTMLDivElement>(null);
   const chapterRefs = useRef<Array<HTMLDivElement | null>>([]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const plateRefs = useRef<Array<HTMLImageElement | null>>([]);
   const barTopRef = useRef<HTMLDivElement>(null);
   const barBotRef = useRef<HTMLDivElement>(null);
   const focusRef = useRef<HTMLDivElement>(null);
@@ -520,55 +518,38 @@ export function Home({ items, go, spotlightVisible = true }: { items: Item[]; go
     measure();
 
     let raf = 0;
-    let queued = false;
     let lastActive = -2;
-    let lastPos = Number.NaN;
+    let pos = Number.NaN;
+    let targetPos = -1;
+    let lastTime = 0;
     const chapterCache: string[] = [];
-    const plateCache: string[] = [];
     let heroCache = "";
     let cineCache = "";
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const render = () => {
-      queued = false;
+    const readTarget = () => {
       const raw = ((scroller.scrollTop - wrapTop) / total) * (LAST + 1) - 1;
-      const pos = Math.max(-1, Math.min(LAST, raw));
-      if (Math.abs(pos - lastPos) < 0.00001) return;
-      lastPos = pos;
-      // One master timeline: the same pos drives DOM chapters and
-      // the 3D camera, 1:1 with the finger, no damping trail.
-      progressRef.current = pos;
-      sceneRef.current?.setProgress(pos);
+      targetPos = Math.max(-1, Math.min(LAST, raw));
+    };
 
-      // Photographic room plates crossfade on the same timeline as
-      // the scene light rig, with a slow push-in and counter
-      // parallax. Only the two plates in the blend are visible, and
-      // a plate's bytes load only when its chapter is near.
-      const roomFloat = Math.max(0, Math.min(LAST, pos));
-      const roomA = Math.min(LAST - 1, Math.floor(roomFloat));
-      const blendRaw = clamp01((roomFloat - roomA - 0.32) / 0.36);
-      const blend = blendRaw * blendRaw * (3 - 2 * blendRaw);
-      plateRefs.current.forEach((img, i) => {
-        if (!img) return;
-        if (Math.abs(i - roomFloat) < 1.25 && !img.getAttribute("src")) {
-          img.src = (window.innerWidth > 900 ? img.dataset.srcLg : img.dataset.srcSm) ?? "";
-        }
-        const opacity = i === roomA ? 1 - blend : i === roomA + 1 ? blend : 0;
-        // Gentle push only: the plate stays sharp and its
-        // perspective lines keep agreeing with the desk, instead
-        // of overzooming into a soft backdrop.
-        const push = 1.05 + clamp01(1 - Math.abs(roomFloat - i)) * 0.025;
-        // Counter-parallax against the camera's lateral tracking
-        // arc: the room slides the other way as the desk tracks
-        // side to side, so the depth between them reads real.
-        const shiftX = Math.round((roomFloat - i) * -14 - Math.sin(roomFloat * Math.PI) * 8);
-        const shiftY = Math.round((roomFloat - i) * 5);
-        const key = `${Math.round(opacity * 60)}|${Math.round(push * 400)}|${shiftX}|${shiftY}`;
-        if (plateCache[i] === key) return;
-        plateCache[i] = key;
-        img.style.opacity = String(Math.round(opacity * 100) / 100);
-        img.style.visibility = opacity <= 0.01 ? "hidden" : "visible";
-        img.style.transform = `scale(${push}) translate(${shiftX}px, ${shiftY}px)`;
-      });
+    const applyFrame = (now: number) => {
+      raf = 0;
+      const dt = lastTime ? Math.min(50, now - lastTime) : 16;
+      lastTime = now;
+
+      if (Number.isNaN(pos) || reduced) {
+        pos = targetPos;
+      } else {
+        const k = 1 - Math.exp(-dt / 28);
+        pos += (targetPos - pos) * k;
+        if (Math.abs(targetPos - pos) < 0.00025) pos = targetPos;
+      }
+      const vel = targetPos - pos;
+      // One unified master timeline: the exact same pos drives DOM
+      // chapters, letterbox bars, vignette, and the 3D camera/caps
+      // on the same animation tick with zero swimming.
+      progressRef.current = pos;
+      sceneRef.current?.setProgress(pos, vel);
 
       // Hero overlay lifts away as the story dives in.
       if (heroRef.current) {
@@ -655,23 +636,28 @@ export function Home({ items, go, spotlightVisible = true }: { items: Item[]; go
         lastActive = idx;
         setActive(idx);
       }
+
+      if (Math.abs(targetPos - pos) >= 0.00025) {
+        raf = requestAnimationFrame(applyFrame);
+      } else {
+        lastTime = 0;
+      }
     };
 
     const schedule = () => {
-      if (queued) return;
-      queued = true;
-      raf = requestAnimationFrame(render);
+      readTarget();
+      if (!raf) raf = requestAnimationFrame(applyFrame);
     };
     const onResize = () => {
       measure();
-      lastPos = Number.NaN;
+      pos = Number.NaN;
       schedule();
     };
     schedule();
     scroller.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", onResize);
     return () => {
-      cancelAnimationFrame(raf);
+      if (raf) cancelAnimationFrame(raf);
       scroller.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", onResize);
     };
@@ -743,35 +729,8 @@ const chapterCls =
               "radial-gradient(ellipse 90% 60% at 50% 38%, rgba(255,240,210,0.14), transparent 65%), linear-gradient(to bottom, rgba(0,0,0,0.25), transparent 30%, rgba(0,0,0,0.55) 88%)",
           }}
         >
-          {/* Photographic room plates behind the desk, crossfaded
-              by the scroll timeline. Bytes load per chapter. */}
-          {ROOM_PLATES.map((plate, i) => (
-            <img
-              key={plate.label}
-              ref={(el) => {
-                plateRefs.current[i] = el;
-              }}
-              src={i === 0 ? plate.srcSm : undefined}
-              data-src-sm={plate.srcSm}
-              data-src-lg={plate.src}
-              srcSet={i === 0 ? `${plate.srcSm} 960w, ${plate.src} 1600w` : undefined}
-              sizes="100vw"
-              alt=""
-              aria-hidden="true"
-              decoding="async"
-              fetchPriority={i === 0 ? "high" : "low"}
-              className="room-plate pointer-events-none absolute inset-0 z-[1] h-full w-full object-cover"
-              style={{
-                opacity: i === 0 ? 1 : 0,
-                visibility: i === 0 ? "visible" : "hidden",
-                // Horizon alignment per room, so the plate floor
-                // meets the desk at a believable height.
-                objectPosition: ["50% 44%", "50% 40%", "50% 44%", "50% 47%", "50% 44%"][i],
-              }}
-            />
-          ))}
-          {/* The desk. Transparent three.js canvas over the room
-              plate, crossfades in once the deferred scene is ready.
+          {/* The desk & 3D architectural studio. Opaque three.js
+              canvas crossfades in once the deferred scene is ready.
               Tap a polaroid print or a keyword cap on the desk. */}
           <canvas
             ref={canvasRef}

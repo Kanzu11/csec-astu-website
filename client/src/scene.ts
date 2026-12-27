@@ -76,7 +76,8 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export interface SceneHandle {
-  setProgress: (pos: number) => void;
+  setProgress: (pos: number, vel?: number) => void;
+  setVisible: (visible: boolean) => void;
   pressHero: (letterIndex: number) => void;
   pressLetter: (letter: string) => void;
   setSpotlight: (visible: boolean) => void;
@@ -146,11 +147,11 @@ function brushedTexture(base: string, streak: string): THREE.CanvasTexture {
     const rand = rng(991);
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2400; i++) {
+    for (let i = 0; i < 1400; i++) {
       const x = rand() * w;
       ctx.strokeStyle = streak;
-      ctx.globalAlpha = 0.03 + rand() * 0.1;
-      ctx.lineWidth = 0.7;
+      ctx.globalAlpha = 0.035 + rand() * 0.1;
+      ctx.lineWidth = 0.8;
       ctx.beginPath();
       ctx.moveTo(x, rand() * h * 0.4);
       ctx.lineTo(x + (rand() - 0.5) * 3, h * (0.6 + rand() * 0.4));
@@ -162,17 +163,39 @@ function brushedTexture(base: string, streak: string): THREE.CanvasTexture {
 
 function noiseTexture(): THREE.CanvasTexture {
   const tex = canvasTexture(256, 256, (ctx, w, h) => {
+    const img = ctx.createImageData(w, h);
+    const data = img.data;
     const rand = rng(517);
-    ctx.fillStyle = "#808080";
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 26000; i++) {
-      const v = 96 + Math.floor(rand() * 64);
-      ctx.fillStyle = `rgb(${v},${v},${v})`;
-      ctx.fillRect(rand() * w, rand() * h, 1.4, 1.4);
+    for (let i = 0; i < data.length; i += 4) {
+      const v = 104 + Math.floor(rand() * 48);
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+      data[i + 3] = 255;
     }
+    ctx.putImageData(img, 0, 0);
   });
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.NoColorSpace;
+  return tex;
+}
+
+function plasterTexture(rBase = 34, gBase = 37, bBase = 41, variance = 14): THREE.CanvasTexture {
+  const tex = canvasTexture(256, 256, (ctx, w, h) => {
+    const img = ctx.createImageData(w, h);
+    const data = img.data;
+    const rand = rng(3031);
+    for (let i = 0; i < data.length; i += 4) {
+      const n = Math.floor((rand() - 0.5) * variance);
+      data[i] = clamp(rBase + n, 0, 255);
+      data[i + 1] = clamp(gBase + n, 0, 255);
+      data[i + 2] = clamp(bBase + n, 0, 255);
+      data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(5, 3);
   return tex;
 }
 
@@ -562,6 +585,60 @@ function drawCapFace(
   ctx.fillRect(x, y, size, size);
 }
 
+// Shared fast pixel-buffer PBT grain overlays (built once via
+// Uint8ClampedArray so pre-baking keyword caps takes <4ms total).
+let pbtGrainTile: HTMLCanvasElement | null = null;
+let pbtBumpTile: HTMLCanvasElement | null = null;
+function ensurePbtTiles(size: number) {
+  if (!pbtGrainTile || pbtGrainTile.width !== size) {
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const gctx = c.getContext("2d");
+    if (gctx) {
+      const img = gctx.createImageData(size, size);
+      const data = img.data;
+      const rand = rng(811);
+      for (let i = 0; i < data.length; i += 4) {
+        const v = rand();
+        if (v > 0.72) {
+          data[i] = 255;
+          data[i + 1] = 255;
+          data[i + 2] = 255;
+          data[i + 3] = 11;
+        } else if (v < 0.28) {
+          data[i] = 0;
+          data[i + 1] = 0;
+          data[i + 2] = 0;
+          data[i + 3] = 18;
+        }
+      }
+      gctx.putImageData(img, 0, 0);
+    }
+    pbtGrainTile = c;
+  }
+  if (!pbtBumpTile || pbtBumpTile.width !== size) {
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const bctx = c.getContext("2d");
+    if (bctx) {
+      const img = bctx.createImageData(size, size);
+      const data = img.data;
+      const rand = rng(1297);
+      for (let i = 0; i < data.length; i += 4) {
+        const v = 108 + Math.floor(rand() * 44);
+        data[i] = v;
+        data[i + 1] = v;
+        data[i + 2] = v;
+        data[i + 3] = 255;
+      }
+      bctx.putImageData(img, 0, 0);
+    }
+    pbtBumpTile = c;
+  }
+}
+
 // Macro finish for the lifted keyword caps only, painted over the
 // shared cap face at 512px: denser PBT grain, a window sheen across
 // the dish, darker straight side walls, and a second legend pass
@@ -572,12 +649,8 @@ function drawKeywordCapFinish(
   label: string,
   green: boolean,
 ) {
-  const rand = rng(811 + label.charCodeAt(0) * 37);
-  for (let i = 0; i < size * 9; i++) {
-    const v = rand();
-    ctx.fillStyle = v > 0.52 ? "rgba(255,255,255,0.045)" : "rgba(0,0,0,0.075)";
-    ctx.fillRect(rand() * size, rand() * size, 1.15, 1.15);
-  }
+  ensurePbtTiles(size);
+  if (pbtGrainTile) ctx.drawImage(pbtGrainTile, 0, 0);
   // Straight skirt walls: the planar UV wraps the cell edges down
   // the flanks, so the outer bands model the thick wall in shadow
   // while a narrow bevel line just inside catches the room light.
@@ -651,13 +724,11 @@ function drawKeywordCapBump(
   size: number,
   label: string,
 ) {
-  ctx.fillStyle = "#808080";
-  ctx.fillRect(0, 0, size, size);
-  const rand = rng(1297 + label.charCodeAt(0) * 53);
-  for (let i = 0; i < size * 14; i++) {
-    const v = 104 + Math.floor(rand() * 48);
-    ctx.fillStyle = `rgb(${v},${v},${v})`;
-    ctx.fillRect(rand() * size, rand() * size, 1.25, 1.25);
+  ensurePbtTiles(size);
+  if (pbtBumpTile) ctx.drawImage(pbtBumpTile, 0, 0);
+  else {
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, size, size);
   }
   ctx.strokeStyle = "#a9a9a9";
   ctx.lineWidth = size * 0.018;
@@ -712,11 +783,11 @@ interface RoomRig {
   accent: number;
 }
 const ROOMS: RoomRig[] = [
-  { key: "#ffe7c2", keyIntensity: 3.4, keyPos: [-7, 7.5, 4.5], hemiSky: "#fff6e6", hemiGround: "#8a6f4d", hemiIntensity: 0.85, exposure: 1.14, env: 0.7, fog: "#d8c9ae", accent: 0.5 },
-  { key: "#e2ecff", keyIntensity: 3.0, keyPos: [7, 7.5, 3.5], hemiSky: "#eaf0ff", hemiGround: "#4c5566", hemiIntensity: 0.62, exposure: 1.06, env: 0.63, fog: "#aebdd2", accent: 0.7 },
-  { key: "#d3e7ff", keyIntensity: 3.2, keyPos: [5.5, 8.5, 2.5], hemiSky: "#e6f1ff", hemiGround: "#46525c", hemiIntensity: 0.66, exposure: 1.08, env: 0.66, fog: "#b4c6d4", accent: 0.8 },
-  { key: "#ffb36b", keyIntensity: 2.5, keyPos: [-6, 3.6, 3.5], hemiSky: "#5d74b8", hemiGround: "#2c241c", hemiIntensity: 0.5, exposure: 1.04, env: 0.5, fog: "#3d4a72", accent: 1.15 },
-  { key: "#fff1dd", keyIntensity: 3.6, keyPos: [7.5, 6.5, 4.5], hemiSky: "#fff8ec", hemiGround: "#6d5b49", hemiIntensity: 0.9, exposure: 1.16, env: 0.76, fog: "#cfc4b2", accent: 0.45 },
+  { key: "#ffe5be", keyIntensity: 3.6, keyPos: [-7, 7.5, 4.5], hemiSky: "#fff3df", hemiGround: "#594734", hemiIntensity: 0.8, exposure: 1.12, env: 0.72, fog: "#1b1713", accent: 0.55 },
+  { key: "#dceaff", keyIntensity: 3.2, keyPos: [7, 7.5, 3.5], hemiSky: "#e4edff", hemiGround: "#313948", hemiIntensity: 0.65, exposure: 1.08, env: 0.68, fog: "#141a22", accent: 0.72 },
+  { key: "#cfe6ff", keyIntensity: 3.4, keyPos: [5.5, 8.5, 2.5], hemiSky: "#deeeff", hemiGround: "#2c363e", hemiIntensity: 0.68, exposure: 1.1, env: 0.7, fog: "#12181f", accent: 0.82 },
+  { key: "#ff9e56", keyIntensity: 2.8, keyPos: [-6, 3.6, 3.5], hemiSky: "#4a5f9c", hemiGround: "#1e1712", hemiIntensity: 0.56, exposure: 1.06, env: 0.58, fog: "#0e1322", accent: 1.15 },
+  { key: "#ffefda", keyIntensity: 3.7, keyPos: [7.5, 6.5, 4.5], hemiSky: "#fff6e8", hemiGround: "#4b4036", hemiIntensity: 0.88, exposure: 1.15, env: 0.78, fog: "#1a1714", accent: 0.48 },
 ];
 
 // One continuous camera spline through the five rooms. Each keyframe
@@ -793,7 +864,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
-    alpha: true,
+    alpha: false,
     powerPreference: "high-performance",
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -804,6 +875,8 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   renderer.shadowMap.autoUpdate = false;
 
   const scene = new THREE.Scene();
+  const bgColor = new THREE.Color(ROOMS[0]!.fog);
+  scene.background = bgColor;
   const fog = new THREE.Fog(new THREE.Color(ROOMS[0]!.fog), 13, 30);
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(34, 1.6, 0.1, 60);
@@ -811,88 +884,64 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
-  scene.environmentIntensity = 0.62;
+  scene.environmentIntensity = 0.65;
 
-  // Image-based lighting from the room plates themselves: each plate
-  // is wrapped into an equirect canvas (ceiling and floor extensions,
-  // feathered seam) and PMREM-filtered, so the desk is lit by the
-  // room it sits in. The neutral softbox env above is the fallback
-  // until the first plate lands; later rooms build lazily as their
-  // chapter approaches and swap in at the crossfade midpoint while
-  // the env intensity dips.
-  const plateEnvs = new Map<number, THREE.Texture>();
-  const plateEnvPending = new Set<number>();
+  // Procedural HDR-like studio reflection environments per room:
+  // directional window softbox with Venetian louvers, warm oak
+  // floor bounce, ceiling skylight and warm bias glow, PMREM-filtered
+  // with zero extra image downloads.
+  const studioEnvs = new Map<number, THREE.Texture>();
   let envRoom = -1;
   let envDipUntil = 0;
-  const buildPlateEnv = (index: number) => {
-    if (plateEnvs.has(index) || plateEnvPending.has(index)) return;
-    const src = opts.roomPlates[index];
-    if (!src) return;
-    plateEnvPending.add(index);
-    const img = new Image();
-    img.decoding = "async";
-    img.onload = () => {
-      plateEnvPending.delete(index);
-      const c = document.createElement("canvas");
-      c.width = 768;
-      c.height = 384;
-      const ctx = c.getContext("2d");
-      if (!ctx) return;
-      // Ceiling extension: bright wash from the plate's top rows.
-      const ceil = ctx.createLinearGradient(0, 0, 0, 110);
-      ceil.addColorStop(0, "#f4efe4");
-      ceil.addColorStop(1, "rgba(244,239,228,0)");
-      ctx.fillStyle = ceil;
-      ctx.fillRect(0, 0, 768, 384);
-      // Floor extension: darker bounce under the horizon.
-      const floor = ctx.createLinearGradient(0, 384, 0, 268);
-      floor.addColorStop(0, "#4a4034");
-      floor.addColorStop(1, "rgba(74,64,52,0)");
-      ctx.fillStyle = floor;
-      ctx.fillRect(0, 0, 768, 384);
-      // The plate as the horizon band, mirrored at the seam so the
-      // wrap has no hard edge behind the camera.
-      ctx.drawImage(img, 0, 62, 768, 262);
-      // Feather the wrap seam with mirrored edge strips.
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, 62, 72, 262);
-      ctx.clip();
-      ctx.translate(72, 0);
-      ctx.scale(-1, 1);
-      ctx.drawImage(img, -696, 62, 768, 262);
-      ctx.restore();
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(696, 62, 72, 262);
-      ctx.clip();
-      ctx.translate(768, 0);
-      ctx.scale(-1, 1);
-      ctx.drawImage(img, 0, 62, 768, 262);
-      ctx.restore();
-      // Feather the band into ceiling and floor.
-      const featherTop = ctx.createLinearGradient(0, 48, 0, 96);
-      featherTop.addColorStop(0, "rgba(244,239,228,0.9)");
-      featherTop.addColorStop(1, "rgba(244,239,228,0)");
-      ctx.fillStyle = featherTop;
-      ctx.fillRect(0, 48, 768, 48);
-      const featherBottom = ctx.createLinearGradient(0, 292, 0, 340);
-      featherBottom.addColorStop(0, "rgba(74,64,52,0)");
-      featherBottom.addColorStop(1, "rgba(74,64,52,0.92)");
-      ctx.fillStyle = featherBottom;
-      ctx.fillRect(0, 292, 768, 48);
-      const equirect = new THREE.CanvasTexture(c);
-      equirect.mapping = THREE.EquirectangularReflectionMapping;
-      equirect.colorSpace = THREE.SRGBColorSpace;
-      const filtered = pmrem.fromEquirectangular(equirect).texture;
-      equirect.dispose();
-      plateEnvs.set(index, filtered);
-      requestRender(80);
-    };
-    img.onerror = () => plateEnvPending.delete(index);
-    img.src = src;
+  const buildStudioEnv = (index: number) => {
+    if (studioEnvs.has(index)) return;
+    const rig = ROOMS[index] ?? ROOMS[0]!;
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    const grad = ctx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, rig.hemiSky);
+    grad.addColorStop(0.45, rig.fog);
+    grad.addColorStop(0.55, "#2b251f");
+    grad.addColorStop(1, rig.hemiGround);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 128);
+    // Window softbox aligned to keyPos side, with Venetian slat bars
+    // so brushed aluminium and keycap bevels catch crisp streaks.
+    const wx = rig.keyPos[0] < 0 ? 52 : 204;
+    const winGrad = ctx.createRadialGradient(wx, 46, 4, wx, 46, 44);
+    winGrad.addColorStop(0, rig.key);
+    winGrad.addColorStop(0.45, rig.hemiSky);
+    winGrad.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = winGrad;
+    ctx.fillRect(wx - 48, 4, 96, 84);
+    ctx.fillStyle = "rgba(18,20,24,0.45)";
+    for (let y = 20; y < 74; y += 7) {
+      ctx.fillRect(wx - 28, y, 56, 2);
+    }
+    // Warm tungsten wall bias spot behind the monitor.
+    const bias = ctx.createRadialGradient(128, 62, 2, 128, 62, 34);
+    bias.addColorStop(0, "rgba(255,168,88,0.65)");
+    bias.addColorStop(1, "rgba(255,168,88,0)");
+    ctx.fillStyle = bias;
+    ctx.fillRect(90, 26, 76, 72);
+    // Subtle emerald monitor/switch bounce toward the desk plane.
+    const em = ctx.createRadialGradient(128, 86, 2, 128, 86, 26);
+    em.addColorStop(0, "rgba(61,255,122,0.38)");
+    em.addColorStop(1, "rgba(61,255,122,0)");
+    ctx.fillStyle = em;
+    ctx.fillRect(100, 60, 56, 52);
+
+    const equirect = new THREE.CanvasTexture(c);
+    equirect.mapping = THREE.EquirectangularReflectionMapping;
+    equirect.colorSpace = THREE.SRGBColorSpace;
+    const filtered = pmrem.fromEquirectangular(equirect).texture;
+    equirect.dispose();
+    studioEnvs.set(index, filtered);
   };
-  buildPlateEnv(0);
+  buildStudioEnv(0);
 
   const hemi = new THREE.HemisphereLight(ROOMS[0]!.hemiSky, ROOMS[0]!.hemiGround, 0.85);
   scene.add(hemi);
@@ -940,6 +989,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   const absScan = loadScan(opts.textures.abs, 3, 3);
 
   const noise = noiseTexture();
+  const plasterTex = plasterTexture();
   const std = (params: THREE.MeshStandardMaterialParameters) =>
     new THREE.MeshStandardMaterial({ envMapIntensity: 0.75, ...params });
   const graphite = std({ color: "#a9b2ba", map: absScan, roughness: 0.5, metalness: 0.22, bumpMap: absScan, bumpScale: 0.7 });
@@ -988,6 +1038,191 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     m.position.set(x, y, z);
     return m;
   };
+
+  // ---------- 3D architectural studio & engineering lab ----------
+  const room = new THREE.Group();
+  scene.add(room);
+  const wallMat = std({
+    color: "#2a2e33",
+    map: plasterTex,
+    bumpMap: plasterTex,
+    bumpScale: 0.35,
+    roughness: 0.9,
+    metalness: 0.02,
+    envMapIntensity: 0.45,
+  });
+  const floorMat = std({
+    color: "#22201e",
+    map: plasterTex,
+    bumpMap: plasterTex,
+    bumpScale: 0.25,
+    roughness: 0.7,
+    metalness: 0.05,
+    envMapIntensity: 0.55,
+  });
+  const studioFloor = new THREE.Mesh(new THREE.PlaneGeometry(36, 30), floorMat);
+  studioFloor.rotation.x = -Math.PI / 2;
+  studioFloor.position.set(0, -2.65, 2.5);
+  studioFloor.receiveShadow = true;
+  room.add(studioFloor);
+
+  const studioCeiling = new THREE.Mesh(
+    new THREE.PlaneGeometry(36, 30),
+    std({ color: "#121519", roughness: 0.95, envMapIntensity: 0.25 }),
+  );
+  studioCeiling.rotation.x = Math.PI / 2;
+  studioCeiling.position.set(0, 8.8, 2.5);
+  room.add(studioCeiling);
+
+  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(36, 12), wallMat);
+  backWall.position.set(0, 3.1, -4.65);
+  backWall.receiveShadow = true;
+  room.add(backWall);
+
+  const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(26, 12), wallMat);
+  leftWall.rotation.y = Math.PI / 2;
+  leftWall.position.set(-11.5, 3.1, 2.5);
+  leftWall.receiveShadow = true;
+  room.add(leftWall);
+
+  const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(26, 12), wallMat);
+  rightWall.rotation.y = -Math.PI / 2;
+  rightWall.position.set(11.5, 3.1, 2.5);
+  rightWall.receiveShadow = true;
+  room.add(rightWall);
+
+  // Dark anodized baseboard & horizontal shadow-gap architectural grooves.
+  const trimMat = std({ color: "#121519", roughness: 0.5, metalness: 0.45 });
+  const baseboard = new THREE.Mesh(new THREE.BoxGeometry(36, 0.22, 0.06), trimMat);
+  baseboard.position.set(0, -2.54, -4.62);
+  room.add(baseboard);
+  for (const ry of [0.35, 4.7]) {
+    const reveal = new THREE.Mesh(new THREE.BoxGeometry(36, 0.03, 0.03), trimMat);
+    reveal.position.set(0, ry, -4.635);
+    room.add(reveal);
+  }
+
+  // Acoustic oak slats feature wall behind the monitor & shelf (1 instanced draw call).
+  const feltBacking = new THREE.Mesh(
+    new THREE.BoxGeometry(6.1, 8.8, 0.04),
+    std({ color: "#111417", roughness: 0.96, envMapIntensity: 0.2 }),
+  );
+  feltBacking.position.set(-3.95, 1.75, -4.61);
+  feltBacking.receiveShadow = true;
+  room.add(feltBacking);
+
+  const slatCount = 28;
+  const slatGeo = new RoundedBoxGeometry(0.115, 8.8, 0.11, 2, 0.015);
+  const slatMat = std({
+    map: oakScan,
+    bumpMap: oakScan,
+    bumpScale: 0.55,
+    color: "#b89b78",
+    roughness: 0.56,
+    metalness: 0.02,
+    envMapIntensity: 0.6,
+  });
+  const slats = new THREE.InstancedMesh(slatGeo, slatMat, slatCount);
+  slats.castShadow = true;
+  slats.receiveShadow = true;
+  const slatDummy = new THREE.Object3D();
+  for (let i = 0; i < slatCount; i++) {
+    slatDummy.position.set(-6.8 + i * 0.21, 1.75, -4.53);
+    slatDummy.updateMatrix();
+    slats.setMatrixAt(i, slatDummy.matrix);
+  }
+  slats.instanceMatrix.needsUpdate = true;
+  room.add(slats);
+
+  // Recessed studio window bays (left & right) with Venetian blinds.
+  const winGlowLeftMat = new THREE.MeshBasicMaterial({ color: "#ffe5be", transparent: true, opacity: 0.85 });
+  const winGlowRightMat = new THREE.MeshBasicMaterial({ color: "#dceaff", transparent: true, opacity: 0.25 });
+  const louverGeo = new THREE.BoxGeometry(3.2, 0.04, 0.12);
+  const louverMat = std({ color: "#282e35", roughness: 0.45, metalness: 0.4 });
+  const buildWindowBay = (cx: number, glowMat: THREE.MeshBasicMaterial) => {
+    const bay = new THREE.Group();
+    bay.position.set(cx, 3.25, -4.58);
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 5.4), glowMat);
+    pane.position.z = -0.02;
+    bay.add(pane);
+    const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 5.6, 0.18), trimMat);
+    frameL.position.set(-1.62, 0, 0.04);
+    const frameR = frameL.clone();
+    frameR.position.x = 1.62;
+    const frameT = new THREE.Mesh(new THREE.BoxGeometry(3.36, 0.12, 0.18), trimMat);
+    frameT.position.set(0, 2.74, 0.04);
+    const frameB = frameT.clone();
+    frameB.position.y = -2.74;
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.08, 5.4, 0.14), trimMat);
+    mullion.position.set(0, 0, 0.03);
+    bay.add(frameL, frameR, frameT, frameB, mullion);
+    const blinds = new THREE.InstancedMesh(louverGeo, louverMat, 22);
+    for (let i = 0; i < 22; i++) {
+      slatDummy.position.set(0, -2.4 + i * 0.23, 0.05);
+      slatDummy.rotation.set(0.38, 0, 0);
+      slatDummy.updateMatrix();
+      blinds.setMatrixAt(i, slatDummy.matrix);
+    }
+    blinds.instanceMatrix.needsUpdate = true;
+    bay.add(blinds);
+    room.add(bay);
+  };
+  buildWindowBay(-8.9, winGlowLeftMat);
+  buildWindowBay(8.4, winGlowRightMat);
+
+  // Floating anodized steel wall shelf with framed club photos & books.
+  const shelfGroup = new THREE.Group();
+  shelfGroup.position.set(-4.35, 3.92, -4.18);
+  room.add(shelfGroup);
+  const shelfPlank = rbox(3.5, 0.08, 0.66, 0.015, darkAlu, 0, 0, 0);
+  shelfGroup.add(shadowed(shelfPlank));
+  const shelfFrameA = rbox(1.16, 0.88, 0.05, 0.015, trimMat, -0.92, 0.48, -0.14);
+  shelfFrameA.rotation.set(-0.08, 0.06, 0);
+  shelfGroup.add(shadowed(shelfFrameA));
+  const shelfPicAMat = new THREE.MeshPhysicalMaterial({ color: "#32383e", roughness: 0.28, clearcoat: 0.7, clearcoatRoughness: 0.16, envMapIntensity: 0.9 });
+  const shelfPicA = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.74), shelfPicAMat);
+  shelfPicA.position.set(0, 0, 0.028);
+  shelfFrameA.add(shelfPicA);
+
+  const shelfFrameB = rbox(0.84, 1.04, 0.05, 0.015, trimMat, 0.22, 0.56, -0.12);
+  shelfFrameB.rotation.set(-0.07, -0.05, 0);
+  shelfGroup.add(shadowed(shelfFrameB));
+  const shelfPicBMat = new THREE.MeshPhysicalMaterial({ color: "#32383e", roughness: 0.28, clearcoat: 0.7, clearcoatRoughness: 0.16, envMapIntensity: 0.9 });
+  const shelfPicB = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.9), shelfPicBMat);
+  shelfPicB.position.set(0, 0, 0.028);
+  shelfFrameB.add(shelfPicB);
+
+  for (const [bx, bw, bh, col] of [
+    [1.1, 0.14, 0.66, "#1f2e24"],
+    [1.26, 0.12, 0.6, "#2a3038"],
+    [1.4, 0.15, 0.7, "#3a2d24"],
+  ] as const) {
+    const book = rbox(bw, bh, 0.44, 0.015, std({ color: col, roughness: 0.75 }), bx, bh / 2 + 0.04, -0.04);
+    shelfGroup.add(shadowed(book));
+  }
+  const trophy = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.16, 0),
+    new THREE.MeshPhysicalMaterial({ color: "#d5dce2", metalness: 0.95, roughness: 0.2, clearcoat: 0.4, envMapIntensity: 1.4 }),
+  );
+  trophy.scale.set(0.72, 1.45, 0.72);
+  trophy.position.set(0.78, 0.32, 0.06);
+  shelfGroup.add(shadowed(trophy));
+
+  // Warm tungsten wall-wash bias light behind the monitor against the oak slats.
+  const wallBiasLight = new THREE.PointLight("#ff9c48", 2.1, 9.5, 1.6);
+  wallBiasLight.position.set(-0.4, 2.35, -2.55);
+  scene.add(wallBiasLight);
+  const wallBiasMat = new THREE.MeshBasicMaterial({
+    color: "#ff9b44",
+    transparent: true,
+    opacity: 0.18,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const wallBiasHalo = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 5.2), wallBiasMat);
+  wallBiasHalo.position.set(-0.5, 2.3, -4.45);
+  wallBiasHalo.renderOrder = 1;
+  scene.add(wallBiasHalo);
 
   // ---------- desk ----------
   const desk = new THREE.Group();
@@ -1098,6 +1333,8 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 256, 256);
   });
+  wallBiasMat.map = radialTex;
+  wallBiasMat.needsUpdate = true;
   const haloMat = (color: string, opacity: number) =>
     new THREE.MeshBasicMaterial({
       map: radialTex,
@@ -1509,7 +1746,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   keyGlows.renderOrder = 2;
   kb.add(gapShadows, keyGlows);
 
-  // Braided keyboard cable sweeping to the tower.
+  // Braided coiled aviator keyboard cable sweeping to the tower.
   const braid = braidTexture();
   const cableMat = std({ map: braid, roughness: 0.72, metalness: 0.05, bumpMap: braid, bumpScale: 1.2 });
   const cable = (points: Array<[number, number, number]>, radius = 0.028) => {
@@ -1517,7 +1754,38 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, radius, 8), cableMat);
     return shadowed(mesh);
   };
-  scene.add(cable([[-0.68, 0.17, -0.18], [-1.15, 0.08, -0.55], [-0.4, 0.07, -0.95], [1.2, 0.07, -1.25], [2.85, 0.12, -1.35], [3.35, 0.5, -1.5]]));
+  scene.add(cable([[-0.68, 0.16, -0.14], [-0.72, 0.105, -0.35], [-0.82, 0.095, -0.37]]));
+  const coilPts: THREE.Vector3[] = [];
+  const coilTurns = 14;
+  const coilSamples = 140;
+  for (let i = 0; i <= coilSamples; i++) {
+    const u = i / coilSamples;
+    const angle = u * coilTurns * Math.PI * 2;
+    coilPts.push(
+      new THREE.Vector3(
+        lerp(-0.82, -1.46, u),
+        0.095 + Math.sin(angle) * 0.044,
+        -0.37 + Math.cos(angle) * 0.044,
+      ),
+    );
+  }
+  const coilMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coilPts), 140, 0.017, 7),
+    cableMat,
+  );
+  scene.add(shadowed(coilMesh));
+  const aviator = new THREE.Group();
+  aviator.position.set(-1.6, 0.095, -0.37);
+  aviator.rotation.z = Math.PI / 2;
+  const avBody = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.24, 20), alu);
+  aviator.add(shadowed(avBody));
+  for (const ry of [-0.06, 0, 0.06]) {
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.022, 20), darkAlu);
+    ring.position.y = ry;
+    aviator.add(ring);
+  }
+  scene.add(aviator);
+  scene.add(cable([[-1.72, 0.095, -0.37], [-2.05, 0.08, -0.62], [-1.1, 0.07, -1.05], [1.1, 0.07, -1.28], [2.85, 0.12, -1.35], [3.35, 0.5, -1.5]]));
 
   // ---------- monitor ----------
   const photoImages: Array<HTMLImageElement | null> = opts.photos.map(() => null);
@@ -1600,12 +1868,12 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       ctx.arc(228 + i * 30, 26, 7, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = "rgba(234,255,240,0.85)";
-    ctx.font = "700 21px 'JetBrains Mono', monospace";
-    ctx.fillText(`CSEC.SYS · ${WORDS[screenChapter] ?? "CSEC"}`, 350, 34);
+    ctx.fillStyle = "rgba(234,255,240,0.88)";
+    ctx.font = "700 20px 'JetBrains Mono', monospace";
+    ctx.fillText(`csec@astu:~/workspace · ${(WORDS[screenChapter] ?? "CSEC").toLowerCase()}`, 340, 34);
     ctx.textAlign = "right";
     ctx.fillStyle = "#3dff7a";
-    ctx.fillText("● SYS.ONLINE", w - 28, 34);
+    ctx.fillText("140+ active · main", w - 28, 34);
     ctx.textAlign = "left";
     // Terminal: the command types in after a chapter change, the
     // block cursor blinks while it types and twice after, then
@@ -1672,6 +1940,21 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     img.decoding = "async";
     img.onload = () => {
       photoImages[i] = img;
+      if (i === 1) {
+        const tex = new THREE.Texture(img);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        shelfPicAMat.map = tex;
+        shelfPicAMat.color.set("#ffffff");
+        shelfPicAMat.needsUpdate = true;
+      } else if (i === 0) {
+        const tex = new THREE.Texture(img);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        shelfPicBMat.map = tex;
+        shelfPicBMat.color.set("#ffffff");
+        shelfPicBMat.needsUpdate = true;
+      }
       drawScreen();
       requestRender(60);
     };
@@ -1753,6 +2036,25 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   );
   chinLogo.position.set(0, 0.68, 0.092);
   monitor.add(chinLogo);
+  // Anodized aluminium monitor light bar casting warm downward task light onto the keyboard.
+  const lightBar = new THREE.Group();
+  lightBar.position.set(0, 4.02, 0.14);
+  const barTube = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 2.55, 20), darkAlu);
+  barTube.rotation.z = Math.PI / 2;
+  lightBar.add(shadowed(barTube));
+  const barClamp = rbox(0.36, 0.13, 0.34, 0.02, darkAlu, 0, 0.01, -0.14);
+  lightBar.add(shadowed(barClamp));
+  const barDiffuser = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.38, 0.05),
+    new THREE.MeshBasicMaterial({ color: "#fff1d8" }),
+  );
+  barDiffuser.rotation.x = Math.PI / 2;
+  barDiffuser.position.set(0, -0.052, 0.02);
+  lightBar.add(barDiffuser);
+  monitor.add(lightBar);
+  const taskLight = new THREE.PointLight("#ffe9c8", 2.0, 5.8, 1.7);
+  taskLight.position.set(-0.22, 3.62, 0.42);
+  scene.add(taskLight);
   const powerLed = new THREE.Mesh(
     new THREE.CircleGeometry(0.028, 16),
     new THREE.MeshBasicMaterial({ color: "#3dff7a" }),
@@ -2366,10 +2668,6 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   // per-frame work beyond transforms the timeline already sets.
   interface KwCap {
     group: THREE.Group;
-    canvas: HTMLCanvasElement;
-    bumpCanvas: HTMLCanvasElement;
-    tex: THREE.CanvasTexture;
-    bumpTex: THREE.CanvasTexture;
     mat: THREE.MeshPhysicalMaterial;
     shadow: THREE.Mesh;
     shadowMat: THREE.MeshBasicMaterial;
@@ -2378,6 +2676,34 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     letter: string;
     green: boolean;
   }
+  const kwTexCache = new Map<string, { tex: THREE.CanvasTexture; bumpTex: THREE.CanvasTexture }>();
+  const getKwTextures = (label: string, green: boolean) => {
+    const key = `${green ? "g" : "d"}:${label}`;
+    const cached = kwTexCache.get(key);
+    if (cached) return cached;
+    const capCanvas = document.createElement("canvas");
+    capCanvas.width = 512;
+    capCanvas.height = 512;
+    const bumpCanvas = document.createElement("canvas");
+    bumpCanvas.width = 512;
+    bumpCanvas.height = 512;
+    const ctx = capCanvas.getContext("2d")!;
+    drawCapFace(ctx, 0, 0, 512, label, undefined, green, green ? 1.8 : 1);
+    drawKeywordCapFinish(ctx, 512, label, green);
+    const bumpCtx = bumpCanvas.getContext("2d")!;
+    drawKeywordCapBump(bumpCtx, 512, label);
+    const tex = new THREE.CanvasTexture(capCanvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+    bumpTex.colorSpace = THREE.NoColorSpace;
+    bumpTex.anisotropy = 8;
+    const entry = { tex, bumpTex };
+    kwTexCache.set(key, entry);
+    return entry;
+  };
+  const kwInitialDark = getKwTextures("C", false);
+  const kwInitialGreen = getKwTextures("ENTER", true);
   const kwGlowTex = canvasTexture(128, 128, (ctx) => {
     const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
     g.addColorStop(0, "rgba(61,255,122,0.9)");
@@ -2429,24 +2755,13 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   const kwRibGeoB = new THREE.BoxGeometry(0.045, 0.09, 0.62);
   const makeKwCap = (green = false): KwCap => {
     const group = new THREE.Group();
-    const capCanvas = document.createElement("canvas");
-    capCanvas.width = 512;
-    capCanvas.height = 512;
-    const bumpCanvas = document.createElement("canvas");
-    bumpCanvas.width = 512;
-    bumpCanvas.height = 512;
-    const tex = new THREE.CanvasTexture(capCanvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
-    const bumpTex = new THREE.CanvasTexture(bumpCanvas);
-    bumpTex.colorSpace = THREE.NoColorSpace;
-    bumpTex.anisotropy = 8;
+    const initial = green ? kwInitialGreen : kwInitialDark;
     const mat = new THREE.MeshPhysicalMaterial({
-      map: tex,
+      map: initial.tex,
       roughness: 0.46,
       roughnessMap: noise,
       metalness: 0,
-      bumpMap: bumpTex,
+      bumpMap: initial.bumpTex,
       bumpScale: 0.055,
       clearcoat: 0.16,
       clearcoatRoughness: 0.62,
@@ -2546,16 +2861,12 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     scene.add(underglow);
     return {
       group,
-      canvas: capCanvas,
-      bumpCanvas,
-      tex,
-      bumpTex,
       mat,
       shadow,
       shadowMat,
       underglow,
       underglowMat,
-      letter: "",
+      letter: green ? "ENTER" : "C",
       green,
     };
   };
@@ -2564,15 +2875,15 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   const paintKwCap = (cap: KwCap, label: string) => {
     if (cap.letter === label) return;
     cap.letter = label;
-    const ctx = cap.canvas.getContext("2d")!;
-    drawCapFace(ctx, 0, 0, 512, label, undefined, cap.green, cap.green ? 1.8 : 1);
-    drawKeywordCapFinish(ctx, 512, label, cap.green);
-    cap.tex.needsUpdate = true;
-    const bumpCtx = cap.bumpCanvas.getContext("2d")!;
-    drawKeywordCapBump(bumpCtx, 512, label);
-    cap.bumpTex.needsUpdate = true;
+    const entry = getKwTextures(label, cap.green);
+    cap.mat.map = entry.tex;
+    cap.mat.bumpMap = entry.bumpTex;
   };
   paintKwCap(enterCap, "ENTER");
+  // Pre-warm all unique keyword letters upfront (fast ImageData tiles, zero mid-scroll stutter).
+  for (const ch of "ABCDEILNPSTUV") {
+    getKwTextures(ch, false);
+  }
 
   // Dust motes inside the light shaft only: a diagonal volume
   // from the window side down to the desk, so the motes brighten
@@ -2639,10 +2950,15 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
 
   let baseFov = 34;
   const isPhone = () => canvas.clientWidth < 760;
-  const dprTiers = () => (isPhone() ? [1.5, 1.28, 1.08, 0.92] : [1.75, 1.5, 1.28, 1.08]);
+  const dprTiers = () => (isPhone() ? [1.35, 1.15, 1.0, 0.85] : [1.75, 1.5, 1.25, 1.0]);
   let dprTier = 0;
   let slowFrames = 0;
   let lastDropAt = 0;
+  let visible = true;
+  let shadowsDirty = true;
+  let lastShadowLift = -1;
+  const lastShadowKeyPos = new THREE.Vector3(999, 999, 999);
+  let canvasRect = canvas.getBoundingClientRect();
 
   const applySize = () => {
     const w = Math.max(1, canvas.clientWidth);
@@ -2650,6 +2966,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     const tier = dprTiers()[dprTier] ?? 1;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tier));
     renderer.setSize(w, h, false);
+    canvasRect = canvas.getBoundingClientRect();
     camera.aspect = w / h;
     baseFov = camera.aspect < 0.8 ? 54 : camera.aspect < 1.2 ? 44 : 34;
     camera.fov = baseFov;
@@ -2659,6 +2976,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       key.shadow.map.dispose();
       key.shadow.map = null;
     }
+    shadowsDirty = true;
   };
   applySize();
   const resizeObserver = new ResizeObserver(() => {
@@ -2672,7 +2990,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   let animUntil = 0;
   let lastFrameAt = 0;
   function requestRender(ms = 0) {
-    if (disposed) return;
+    if (disposed || !visible) return;
     animUntil = Math.max(animUntil, performance.now() + ms);
     if (!raf) raf = requestAnimationFrame(frame);
   }
@@ -2694,11 +3012,25 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     hemi.intensity = lerp(a.hemiIntensity, b.hemiIntensity, frac);
     renderer.toneMappingExposure = lerp(a.exposure, b.exposure, frac);
     scene.environmentIntensity = lerp(a.env, b.env, frac) * 1.14;
-    if (scene.fog) scene.fog.color.copy(tmpColorA.set(a.fog)).lerp(tmpColorB.set(b.fog), frac);
+    if (scene.fog) {
+      scene.fog.color.copy(tmpColorA.set(a.fog)).lerp(tmpColorB.set(b.fog), frac);
+      bgColor.copy(scene.fog.color);
+    }
     const accent = lerp(a.accent, b.accent, frac);
     backlight.intensity = 0.55 * accent;
     towerGlow.intensity = 2.0 * accent;
     (ledStrip.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.5 * accent;
+    // Sync studio window bays, warm wall bias, and monitor task light with room rig.
+    const leftActive = key.position.x < 0 ? 1 : 0;
+    const winLeft = lerp(0.18, 0.92, clamp(1 - key.position.x / 5));
+    const winRight = lerp(0.18, 0.92, clamp(1 + key.position.x / 5));
+    winGlowLeftMat.color.copy(key.color);
+    winGlowLeftMat.opacity = winLeft;
+    winGlowRightMat.color.copy(key.color);
+    winGlowRightMat.opacity = winRight;
+    wallBiasLight.intensity = lerp(1.6, 3.1, clamp((accent - 0.48) / 0.65));
+    wallBiasMat.opacity = lerp(0.14, 0.28, clamp((accent - 0.48) / 0.65));
+    taskLight.intensity = lerp(1.7, 2.6, clamp((accent - 0.48) / 0.65)) * (leftActive ? 1 : 0.94);
     // Light shaft follows the room: window side, tilt, tint and
     // strength, crossfading with the key light so the shaft and
     // the shadows always come from the same window. Chapter
@@ -2735,16 +3067,15 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   const update = (now: number, dt: number) => {
     const roomFloat = clamp(progress, 0, 4);
     const accent = applyRig(roomFloat);
-    // Plate IBL: build the next room early, swap at the crossfade
-    // midpoint with a short intensity dip so the change reads as
-    // light moving, not a texture pop.
+    // Procedural studio IBL: build the next room early, swap at
+    // the midpoint with a short intensity dip so reflections move.
     const envIdx = clamp(Math.round(roomFloat), 0, 4);
-    buildPlateEnv(envIdx);
-    buildPlateEnv(Math.min(4, envIdx + 1));
-    const plateEnv = plateEnvs.get(envIdx);
-    if (plateEnv && envRoom !== envIdx) {
+    buildStudioEnv(envIdx);
+    buildStudioEnv(Math.min(4, envIdx + 1));
+    const studioEnv = studioEnvs.get(envIdx);
+    if (studioEnv && envRoom !== envIdx) {
       envRoom = envIdx;
-      scene.environment = plateEnv;
+      scene.environment = studioEnv;
       envDipUntil = now + 420;
     }
     if (now < envDipUntil) {
@@ -3181,7 +3512,16 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       mat.rotation = Math.sin(now * 0.0007 + i * 1.7) * 0.35;
     });
 
-    renderer.shadowMap.needsUpdate = true;
+    if (
+      shadowsDirty ||
+      key.position.distanceToSquared(lastShadowKeyPos) > 0.0005 ||
+      Math.abs(lift - lastShadowLift) > 0.012
+    ) {
+      renderer.shadowMap.needsUpdate = true;
+      lastShadowKeyPos.copy(key.position);
+      lastShadowLift = lift;
+      shadowsDirty = false;
+    }
     renderer.render(scene, camera);
     canvas.dataset.drawCalls = String(renderer.info.render.calls);
     canvas.dataset.triangles = String(renderer.info.render.triangles);
@@ -3194,7 +3534,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
 
   function frame(now: number) {
     raf = 0;
-    if (disposed) return;
+    if (disposed || !visible) return;
     const dt = lastFrameAt ? now - lastFrameAt : 16;
     lastFrameAt = now;
     // Adaptive pixel ratio: drop a tier only under sustained load,
@@ -3206,12 +3546,6 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       lastDropAt = now;
       slowFrames = 0;
       applySize();
-    }
-    // Glide the master timeline toward the scroll target.
-    if (progress !== targetProgress) {
-      const k = 1 - Math.exp(-Math.min(dt, 50) / 95);
-      progress += (targetProgress - progress) * k;
-      if (Math.abs(targetProgress - progress) < 0.0004) progress = targetProgress;
     }
     try {
       update(now, dt);
@@ -3227,7 +3561,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     // Keep frames coming only while the monitor is typing or
     // crossfading after a chapter change, then sleep as before.
     const screenActive = now - screenChangedAt < 1700;
-    if (now < animUntil || introActive || screenActive || progress !== targetProgress) {
+    if (now < animUntil || introActive || screenActive) {
       raf = requestAnimationFrame(frame);
     } else {
       lastFrameAt = 0;
@@ -3241,7 +3575,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   let downX = 0;
   let downY = 0;
   const pick = (clientX: number, clientY: number) => {
-    const rect = canvas.getBoundingClientRect();
+    const rect = canvasRect.width > 0 ? canvasRect : canvas.getBoundingClientRect();
     pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
     const targets: THREE.Object3D[] = [
@@ -3276,8 +3610,8 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   };
   let hoverAt = 0;
   const onPointerMove = (e: PointerEvent) => {
-    if (e.pointerType !== "mouse") return;
-    const rect = canvas.getBoundingClientRect();
+    if (e.pointerType !== "mouse" || !visible) return;
+    const rect = canvasRect.width > 0 ? canvasRect : canvas.getBoundingClientRect();
     parallax.tx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
     parallax.ty = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
     requestRender(160);
@@ -3309,9 +3643,24 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   requestRender(opts.boot ? 3200 : 500);
 
   return {
-    setProgress(pos: number) {
-      targetProgress = clamp(pos, -1, 4);
-      requestRender(140);
+    setProgress(pos: number, vel = 0) {
+      progress = clamp(pos, -1, 4);
+      targetProgress = clamp(pos + vel, -1, 4);
+      requestRender(32);
+    },
+    setVisible(nextVisible: boolean) {
+      if (visible === nextVisible) return;
+      visible = nextVisible;
+      if (!visible) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+        lastFrameAt = 0;
+      } else {
+        canvasRect = canvas.getBoundingClientRect();
+        requestRender(80);
+      }
     },
     skipIntro() {
       bootSkipped = true;
@@ -3361,7 +3710,11 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
         }
       });
       printTextures.forEach((t) => t.dispose());
-      plateEnvs.forEach((t) => t.dispose());
+      kwTexCache.forEach(({ tex, bumpTex }) => {
+        tex.dispose();
+        bumpTex.dispose();
+      });
+      studioEnvs.forEach((t) => t.dispose());
       envTex.dispose();
       pmrem.dispose();
       renderer.dispose();
