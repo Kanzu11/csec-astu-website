@@ -1,6 +1,13 @@
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ContentItem } from "./api";
+import {
+  api,
+  getSheetsCsvUrl,
+  isOfflineSimulated,
+  setOfflineSimulated,
+  setSheetsCsvUrl,
+  type ContentItem,
+} from "./api";
 
 import { MonoLabel, Reveal, SampleBadge, type View } from "./ui";
 
@@ -170,6 +177,16 @@ export function AdminPage({ go }: { go: (v: View) => void }) {
           >
             View site ↗
           </button>
+          <button
+            type="button"
+            onClick={async () => {
+              await api.logout();
+              void queryClient.invalidateQueries({ queryKey: ["admin-items"] });
+            }}
+            className="keycap keycap-mod px-4 py-2.5 font-mono text-xs uppercase tracking-[0.16em] text-[var(--faint)] transition-colors hover:border-red-500/60 hover:text-red-300"
+          >
+            Sign out
+          </button>
         </div>
       </div>
 
@@ -329,18 +346,60 @@ function ContentEditor() {
       setError("That photo type isn't supported, use JPG, PNG, WebP or GIF.");
       return;
     }
-    if (file.size > 5_500_000) {
-      setError("That photo is over 5 MB. Pick a smaller one so the site stays fast.");
+    if (file.size > 10_000_000) {
+      setError("That photo is over 10 MB. Pick a smaller image.");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result ?? "");
-      const base64 = result.split(",")[1] ?? "";
-      setPhoto({ base64, mime: file.type, preview: URL.createObjectURL(file) });
-      setError("");
+
+    const fallbackRead = () => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result ?? "");
+        const base64 = result.split(",")[1] ?? "";
+        setPhoto({ base64, mime: file.type, preview: URL.createObjectURL(file) });
+        setError("");
+      };
+      reader.readAsDataURL(file);
     };
-    reader.readAsDataURL(file);
+
+    // GIFs stay untouched to preserve animation; resize/compress others to WebP <= 1280px.
+    if (file.type === "image/gif") {
+      fallbackRead();
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const maxEdge = 1280;
+      const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(1, Math.round(img.naturalWidth * scale));
+      const h = Math.max(1, Math.round(img.naturalHeight * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        URL.revokeObjectURL(objectUrl);
+        fallbackRead();
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      const dataUrl = canvas.toDataURL("image/webp", 0.82);
+      URL.revokeObjectURL(objectUrl);
+      if (dataUrl.startsWith("data:image/webp;base64,")) {
+        const base64 = dataUrl.slice("data:image/webp;base64,".length);
+        setPhoto({ base64, mime: "image/webp", preview: dataUrl });
+        setError("");
+      } else {
+        fallbackRead();
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      fallbackRead();
+    };
+    img.src = objectUrl;
   };
 
   const submitDraft = (status: "draft" | "published") => {
@@ -656,149 +715,185 @@ function Inbox() {
 
 const README = `# CSEC ASTU: csec-astu.org
 
-The website that introduces the Computer Science & Engineering Club at
-Adama Science and Technology University to tech companies.
+Public website + Officer Admin for the Computer Science & Engineering Club
+at Adama Science and Technology University.
 
-## Run it
-1. Install dependencies:  bun install   (or npm install)
-2. Start locally:         bun run dev
-3. Build for production:  bun run build
+## Run it (Node 22+)
+1. Install dependencies:  npm install
+2. Start locally:         npm run dev
+3. Typecheck:             npm run typecheck
+4. Build for production:  npm run build
+5. Start production:      npm start
 
-## Zero-cost platform plan (mandatory: $0 running cost)
-- Primary:  Render free tier runs the app + admin.
-- Backup:   Google Sheets mirrors the content table. If Render is
-            sleeping or down, the public site reads content from Sheets.
-- Last resort: a JSON snapshot shipped with the site, regenerated on
-            every publish. The site is never empty, even fully offline
-            from both services.
-Content is edited in ONE place only (the admin); Sheets and JSON are
-read-only mirrors written by the publish step, never edited by hand.
+## Zero-cost 3-tier resilience ($0/month)
+- Layer 1 (Primary):     Render free tier runs the Node API + SQLite + Admin.
+- Layer 2 (Backup):      Google Sheets public CSV feed if Render is asleep/down.
+- Layer 3 (Last resort): Bundled /content-snapshot.json shipped with the site.
 
-## How it works (explainable architecture)
-- One content table (divisions, projects, events, alumni, record) drives
-  every public page. The admin edits that single source: add, edit,
-  hide, reorder, photo upload, draft -> preview -> publish.
-- Public pages only read published + visible rows.
-- The home page is THE KEYBOARD WRITES THE SITE: a realistic
-  three.js desk (monitor, mechanical keyboard, glass tower,
-  polaroid prints) over photographic room plates, chapter to
-  chapter (CSEC, ETCPC, BUILD, EVENTS, ASTU + ENTER), keyword
-  keycaps pressing in sequence while the camera travels side to
-  side and up and down. One experience on every device: no mode
-  switch, no scroll-jacking. The engine loads deferred behind the
-  opening, which is painted by the HTML itself before any
-  JavaScript runs. prefers-reduced-motion respected.
-- Realism comes from light, material and photography: PBR
-  hardware, generated room plates, and the club's own photos as
-  prints and monitor wallpaper. Rendering happens on demand and
-  sleeps when you stop, with a capped adaptive pixel ratio.
-- Partner inquiries from the public form land in the admin inbox.
-- Alumni profiles are permissioned: sample slots ship labelled SAMPLE
-  until real people approve their profiles.
+Content is edited in ONE place only (Officer Admin). Every publish
+updates SQLite, regenerates content-snapshot.json, and optionally
+POSTs to GOOGLE_SHEETS_WEBHOOK_URL.
 
-## Rules honoured
-- Only assets/fonts/code we have the right to use (Archivo + JetBrains
-  Mono, open licences; wordmark redrawn as type).
-- No secrets or private member data in the repo. Admin actions are
-  restricted server-side to approved officers (verified owner).
-- AI tools were used; the team can explain every part above.
+## How it works
+- Single content table (divisions, projects, events, alumni, record)
+  drives all public pages; only published + visible rows appear publicly.
+- Home keeps the 3D scroll-through desk ("the keyboard writes the site")
+  inside a procedural 3D architectural studio with conditional shadow
+  refresh, pre-baked ImageData keycap textures, and unified scroll sync.
+- Uploaded photos are compressed client-side to WebP (<=1280px).
+- Officer Admin is gated server-side by ADMIN_PASSWORD + HMAC cookie/token.
+- If Render is offline during a partner inquiry, the form offers a
+  one-click pre-filled mailto: draft so no company lead is lost.
 `;
 
 function BuildNotes() {
-  const [layer, setLayer] = useState<0 | 1 | 2>(0);
+  const queryClient = useQueryClient();
+  const site = useQuery({ queryKey: ["site"], queryFn: () => api.getSite() });
+  const [simOffline, setSimOffline] = useState(() => isOfflineSimulated());
+  const [sheetsUrl, setSheetsUrl] = useState(() => getSheetsCsvUrl());
+  const [exportMsg, setExportMsg] = useState("");
   const [copied, setCopied] = useState(false);
-  const layers = [
-    {
-      name: "Render: primary",
-      state: "Serving live content + admin",
-      detail:
-        "The app and admin run on Render's free tier. Publishing writes the content table, then mirrors it outward.",
-    },
-    {
-      name: "Google Sheets: backup",
-      state: "Render asleep/down → Sheets serves content",
-      detail:
-        "Every publish mirrors content to a Sheet. If Render is sleeping or down, the public site reads from Sheets and never shows an error.",
-    },
-    {
-      name: "Shipped JSON: last resort",
-      state: "Both down → snapshot serves content",
-      detail:
-        "A JSON snapshot ships with the site itself, regenerated on publish. Worst case, visitors still see the full story, the site is never empty.",
-    },
-  ] as const;
+
+  const activeSource = site.data?.source ?? "snapshot";
+  const sourceLabels: Record<"live" | "sheets" | "snapshot", string> = {
+    live: "Render Primary API (/api/site)",
+    sheets: "Google Sheets CSV Backup",
+    snapshot: "Shipped JSON Snapshot (/content-snapshot.json)",
+  };
+
+  const toggleOfflineSim = () => {
+    const next = !simOffline;
+    setSimOffline(next);
+    setOfflineSimulated(next);
+    void queryClient.invalidateQueries({ queryKey: ["site"] });
+  };
+
+  const saveSheets = (e: FormEvent) => {
+    e.preventDefault();
+    setSheetsCsvUrl(sheetsUrl);
+    setExportMsg(sheetsUrl.trim() ? "Saved Google Sheets CSV backup URL." : "Cleared Google Sheets CSV URL.");
+    void queryClient.invalidateQueries({ queryKey: ["site"] });
+  };
+
+  const runDownload = async (path: string, filename: string) => {
+    try {
+      setExportMsg(`Downloading ${filename}…`);
+      await api.downloadFile(path, filename);
+      setExportMsg(`Downloaded ${filename}.`);
+    } catch (err) {
+      setExportMsg(err instanceof Error ? err.message : "Export failed.");
+    }
+  };
 
   return (
     <div className="mt-12 grid gap-14 lg:grid-cols-2">
-      <section aria-label="Resilience simulator">
-        <MonoLabel accent>Resilience: try switching layers off</MonoLabel>
+      <section aria-label="Resilience and backup tools">
+        <MonoLabel accent>Real 3-tier resilience &amp; backups</MonoLabel>
         <h2 className="display-tight mt-3 text-3xl font-black uppercase">Never empty. Ever.</h2>
         <p className="mt-4 max-w-lg leading-relaxed text-[var(--dim)]">
-          Zero running cost is mandatory, so the site is built to survive free tiers sleeping.
-          Simulate the failure: content is edited in one place only, and each layer below serves
-          the same public pages.
-        </p>
-        <div className="mt-8 space-y-px border border-[var(--border)] bg-[var(--border)]">
-          {layers.map((l, i) => {
-            const serving = layer === i;
-            const down = i < layer;
-            return (
-              <button
-                key={l.name}
-                type="button"
-                onClick={() => setLayer(i as 0 | 1 | 2)}
-                aria-pressed={serving}
-                aria-label={`Simulate serving from ${l.name}`}
-                className={`keycap block w-full p-5 text-left ${serving ? "keycap-enter" : "keycap-mod"}`}
-              >
-                <span className="flex items-center justify-between gap-4">
-                  <span className={`font-bold uppercase tracking-tight ${down ? "text-[var(--faint)] line-through" : ""}`}>
-                    {l.name}
-                  </span>
-                  <span
-                    className={`font-mono text-[10px] uppercase tracking-[0.16em] ${
-                      serving ? "text-[var(--accent)]" : down ? "text-red-400" : "text-[var(--faint)]"
-                    }`}
-                  >
-                    {serving ? "● Serving now" : down ? "✕ Down" : "Standby"}
-                  </span>
-                </span>
-                <span className="mt-2 block text-sm leading-relaxed text-[var(--dim)]">
-                  {serving ? l.detail : l.state}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <p role="status" className="mt-5 font-mono text-xs text-[var(--accent)]">
-          $ status: public site up, served by {layers[layer].name.split(": ")[0]} · $0/month
+          Public traffic falls back automatically: Render Primary API (2.5s timeout) &rarr;
+          Google Sheets CSV backup &rarr; bundled <code>content-snapshot.json</code>.
         </p>
 
-        <div className="mt-12">
-          <MonoLabel accent>How to explain this build</MonoLabel>
-          <ul className="mt-5 space-y-4 leading-relaxed text-[var(--dim)]">
-            <li className="hairline-t pt-4">
-              <strong className="text-[var(--text)]">The keyboard writes the site.</strong>{" "}
-              Scroll travels the camera around a realistic 3D desk through five rooms;
-              keycaps lift and press in sequence spelling CSEC, ETCPC, BUILD, EVENTS,
-              ASTU, and each headline assembles from those letters. Chapters are real
-              HTML over the scene.
+        <div className="mt-6 border border-[var(--border-strong)] bg-[var(--surface)] p-5">
+          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--faint)]">
+            Active public data source
+          </p>
+          <p role="status" className="mt-2 font-mono text-sm font-bold text-[var(--accent)]">
+            &bull; {sourceLabels[activeSource]}
+          </p>
+          <p className="mt-1 font-mono text-[11px] text-[var(--dim)]">
+            Loaded {site.data?.items.length ?? 0} published items
+            {site.data?.generatedAt ? ` · ${new Date(site.data.generatedAt).toLocaleString()}` : ""}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={toggleOfflineSim}
+              aria-pressed={simOffline}
+              className={`keycap px-4 py-2.5 font-mono text-xs font-bold uppercase tracking-[0.14em] ${
+                simOffline ? "keycap-enter" : "keycap-mod"
+              }`}
+              data-legend={simOffline ? "ON" : "TEST"}
+            >
+              {simOffline ? "Render offline (active)" : "Simulate Render offline"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void queryClient.invalidateQueries({ queryKey: ["site"] })}
+              className="keycap keycap-mod px-4 py-2.5 font-mono text-xs uppercase tracking-[0.14em]"
+            >
+              Re-check source
+            </button>
+          </div>
+        </div>
+
+        <form onSubmit={saveSheets} className="mt-6 space-y-3 border border-[var(--border)] bg-[var(--bg-2)] p-5">
+          <label
+            htmlFor="sheets-csv-url"
+            className="block font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--dim)]"
+          >
+            Layer 2 backup: Google Sheets CSV URL (optional override)
+          </label>
+          <div className="flex flex-col gap-2.5 sm:flex-row">
+            <input
+              id="sheets-csv-url"
+              type="url"
+              value={sheetsUrl}
+              onChange={(e) => setSheetsUrl(e.target.value)}
+              placeholder="https://docs.google.com/spreadsheets/d/.../export?format=csv"
+              className="keywell min-w-0 flex-1 px-3.5 py-2.5 font-mono text-xs text-[var(--text)] placeholder:text-[var(--faint)]"
+            />
+            <button
+              type="submit"
+              className="keycap keycap-mod shrink-0 px-4 py-2.5 font-mono text-xs uppercase tracking-[0.14em]"
+            >
+              Save URL
+            </button>
+          </div>
+        </form>
+
+        <div className="mt-6 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => void runDownload("/api/admin/snapshot.json", "content-snapshot.json")}
+            className="keycap keycap-enter px-5 py-3 font-mono text-xs font-bold uppercase tracking-[0.14em]"
+            data-legend="JSON"
+          >
+            Download snapshot.json
+          </button>
+          <button
+            type="button"
+            onClick={() => void runDownload("/api/admin/export.csv", "csec-astu-content.csv")}
+            className="keycap keycap-mod px-5 py-3 font-mono text-xs uppercase tracking-[0.14em]"
+            data-legend="CSV"
+          >
+            Download Sheets CSV
+          </button>
+        </div>
+        {exportMsg && (
+          <p role="status" className="mt-3 font-mono text-xs text-[var(--accent)]">
+            {exportMsg}
+          </p>
+        )}
+
+        <div className="mt-10">
+          <MonoLabel accent>Architecture summary</MonoLabel>
+          <ul className="mt-4 space-y-3 text-sm leading-relaxed text-[var(--dim)]">
+            <li className="hairline-t pt-3">
+              <strong className="text-[var(--text)]">Procedural 3D Studio.</strong> Built in
+              Three.js with instanced oak slats, Venetian blind window bays, monitor light bar,
+              coiled aviator cable, and pre-warmed keycap textures.
             </li>
-            <li className="hairline-t pt-4">
-              <strong className="text-[var(--text)]">Realism from light and material.</strong>{" "}
-              Photographic room plates behind a PBR desk PC, with the club's own photos
-              as prints and monitor wallpaper. No external 3D models.
+            <li className="hairline-t pt-3">
+              <strong className="text-[var(--text)]">Single Source of Truth.</strong> Officers edit
+              SQLite once; publishing updates <code>content-snapshot.json</code> automatically and
+              triggers any configured Google Sheets webhook.
             </li>
-            <li className="hairline-t pt-4">
-              <strong className="text-[var(--text)]">One content table drives every page.</strong>{" "}
-              Divisions, projects, events, alumni and the record are rows the admin edits:
-              add, hide, reorder, draft, preview, publish. No code, no redeploy.
-            </li>
-            <li className="hairline-t pt-4">
-              <strong className="text-[var(--text)]">Fast on a mid-range Android.</strong>{" "}
-              Native scroll, the engine loads behind the opening and renders on demand,
-              plates load only for the chapter you are near, pixel ratio adapts under
-              load, reduced-motion respected.
+            <li className="hairline-t pt-3">
+              <strong className="text-[var(--text)]">Fast on Mobile Data.</strong> Photos compress
+              to WebP (&le;1280px) before upload, DPR adapts dynamically, and shadow maps refresh
+              only when lighting changes.
             </li>
           </ul>
         </div>
@@ -806,7 +901,7 @@ function BuildNotes() {
 
       <section aria-label="README">
         <div className="flex items-center justify-between gap-4">
-          <MonoLabel accent>README: for the submission repo</MonoLabel>
+          <MonoLabel accent>README summary</MonoLabel>
           <button
             type="button"
             onClick={() => {
