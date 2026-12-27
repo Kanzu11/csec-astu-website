@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ContentItem, type ContentKind, type DataSource } from "./api";
+import { api, type ContentItem } from "./api";
 
 import { MonoLabel, Reveal, SampleBadge, type View } from "./ui";
 
 type AdminItem = ContentItem;
-type Kind = ContentKind;
+type Kind = AdminItem["kind"];
 
 const KINDS: Array<{ id: Kind; label: string; hint: string }> = [
   { id: "event", label: "Events", hint: "Title, date label, place, photo. Shows on Events & people." },
@@ -40,14 +40,26 @@ const emptyDraft = (kind: Kind): Draft => ({
   status: "draft",
 });
 
-export function AdminPage({ go }: { go: (v: View) => void; dataSource?: DataSource }) {
+export function AdminPage({ go }: { go: (v: View) => void }) {
   const [tab, setTab] = useState<"content" | "inquiries" | "notes">("content");
-  // Server-enforced gate: admin actions require the verified site owner.
-  // This probe decides which face to show; it grants nothing by itself.
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const queryClient = useQueryClient();
+
   const probe = useQuery({
     queryKey: ["admin-items"],
     queryFn: () => api.adminList(),
     retry: false,
+  });
+
+  const loginMut = useMutation({
+    mutationFn: () => api.login(password),
+    onSuccess: () => {
+      setPassword("");
+      setLoginError("");
+      void queryClient.invalidateQueries({ queryKey: ["admin-items"] });
+    },
+    onError: (err) => setLoginError(err instanceof Error ? err.message : "Sign-in failed."),
   });
 
   if (probe.isPending) {
@@ -65,24 +77,56 @@ export function AdminPage({ go }: { go: (v: View) => void; dataSource?: DataSour
       <main className="flex min-h-[100dvh] items-center px-5 pb-20 pt-28 sm:px-10 lg:px-16">
         <div className="w-full max-w-md">
           <Reveal>
-            <MonoLabel accent>Admin: approved people only</MonoLabel>
+            <MonoLabel accent>Admin: approved officers only</MonoLabel>
             <h1 className="display-tight mt-4 text-[clamp(2.4rem,7vw,4.5rem)] font-black uppercase">
               Officers
               <br />
               <span className="text-[var(--accent)]">only.</span>
             </h1>
             <p className="mt-5 leading-relaxed text-[var(--dim)]">
-              This editor changes the public site and reads partner inquiries, so it is
-              restricted server-side to approved club officers. If that is you, open the site
-              signed in as its owner and come back.
+              Enter the club officer password to edit content, upload photos, or read partner
+              inquiries.
             </p>
-            <button
-              type="button"
-              onClick={() => go("home")}
-              className="keycap keycap-enter mt-8 px-7 py-4 font-mono text-xs font-bold uppercase tracking-[0.16em]" data-legend="ESC"
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!password.trim()) return setLoginError("Enter the officer password.");
+                loginMut.mutate();
+              }}
+              className="mt-6 space-y-4"
             >
-              Back to the site
-            </button>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Officer password"
+                aria-label="Officer password"
+                className="keywell w-full px-4 py-3 text-[var(--text)] placeholder:text-[var(--faint)]"
+              />
+              {loginError && (
+                <p role="alert" className="font-mono text-xs text-red-400">
+                  {loginError}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="submit"
+                  disabled={loginMut.isPending}
+                  className="keycap keycap-enter px-7 py-4 font-mono text-xs font-bold uppercase tracking-[0.16em]"
+                  data-legend="ENTER"
+                >
+                  {loginMut.isPending ? "Signing in…" : "Sign in"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => go("home")}
+                  className="keycap keycap-mod px-6 py-4 font-mono text-xs uppercase tracking-[0.16em]"
+                  data-legend="ESC"
+                >
+                  Back to the site
+                </button>
+              </div>
+            </form>
           </Reveal>
         </div>
       </main>
@@ -451,7 +495,7 @@ function ContentEditor() {
             >
               <div>
                 <label htmlFor="ed-title" className={labelCls}>Title *</label>
-                <input id="ed-title" name="title" maxLength={160} required className={inputCls} value={draft.title}
+                <input id="ed-title" name="title" className={inputCls} value={draft.title}
                   onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                   placeholder={draft.kind === "event" ? "e.g. Spring Hackathon 2027" : "Title"} />
               </div>
@@ -460,30 +504,30 @@ function ContentEditor() {
                   <label htmlFor="ed-meta" className={labelCls}>
                     {draft.kind === "event" ? "Date label" : "Meta label"}
                   </label>
-                  <input id="ed-meta" name="meta" maxLength={120} className={inputCls} value={draft.meta}
+                  <input id="ed-meta" name="meta" className={inputCls} value={draft.meta}
                     onChange={(e) => setDraft({ ...draft, meta: e.target.value })}
                     placeholder={draft.kind === "event" ? "e.g. Mar 14, 2027 · Upcoming" : "Short label"} />
                 </div>
                 <div>
                   <label htmlFor="ed-location" className={labelCls}>Location</label>
-                  <input id="ed-location" name="location" maxLength={160} className={inputCls} value={draft.location}
+                  <input id="ed-location" name="location" className={inputCls} value={draft.location}
                     onChange={(e) => setDraft({ ...draft, location: e.target.value })} placeholder="e.g. ASTU, Adama" />
                 </div>
               </div>
               <div>
                 <label htmlFor="ed-subtitle" className={labelCls}>Subtitle</label>
-                <input id="ed-subtitle" name="subtitle" maxLength={200} className={inputCls} value={draft.subtitle}
+                <input id="ed-subtitle" name="subtitle" className={inputCls} value={draft.subtitle}
                   onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })} placeholder="One-line summary" />
               </div>
               <div>
                 <label htmlFor="ed-body" className={labelCls}>Description</label>
-                <textarea id="ed-body" name="body" maxLength={4000} className={`${inputCls} min-h-28`} value={draft.body}
+                <textarea id="ed-body" name="body" className={`${inputCls} min-h-28`} value={draft.body}
                   onChange={(e) => setDraft({ ...draft, body: e.target.value })}
                   placeholder="Two or three sentences a company visitor will actually read." />
               </div>
               <div>
                 <label htmlFor="ed-link" className={labelCls}>Link (optional)</label>
-                <input id="ed-link" name="linkUrl" maxLength={500} className={inputCls} value={draft.linkUrl}
+                <input id="ed-link" name="linkUrl" className={inputCls} value={draft.linkUrl}
                   onChange={(e) => setDraft({ ...draft, linkUrl: e.target.value })} placeholder="https://…" />
               </div>
               <div>
