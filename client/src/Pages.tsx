@@ -45,8 +45,8 @@ export function WorkPage({ items, go }: { items: Item[]; go: (v: View) => void }
     <main>
       <PageHead
         index="Divisions & work"
-        title="Five divisions. One standard."
-        lede="Each division trains weekly, builds in public, and competes. This is where 140+ active members turn coursework into engineering judgment."
+        title="Five divisions and shipped systems."
+        lede="140+ active members train weekly across five core divisions plus a dedicated Blockchain track, turning coursework into production software and national contest finishes."
       />
 
       <section aria-label="Divisions" className="px-5 sm:px-10 lg:px-16">
@@ -245,8 +245,8 @@ export function EventsPage({ items, spotlightVisible = true }: { items: Item[]; 
     <main>
       <PageHead
         index="Events & people"
-        title="The calendar is the culture."
-        lede="Contests, weekly talks, game nights, seminars, the rhythm that keeps 140+ members one community and turns juniors into mentors."
+        title="Contests, weekly talks, and alumni."
+        lede="From hosting Ethiopia's national ETCPC contest to Sunday Tech Talks and bootcamps, this is how 140+ active members mentor the next class."
       />
       <section aria-label="Upcoming and ongoing events" className="px-5 sm:px-10 lg:px-16">
         <Reveal>
@@ -358,7 +358,7 @@ export function EventsPage({ items, spotlightVisible = true }: { items: Item[]; 
                 {ALUMNI_SPOTLIGHT.teammates}
               </p>
               <p className="mt-6 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--faint)]">
-                Sources: Seleda team page \u00b7 ETCPC Telegram \u00b7 permission to confirm before go-live
+                Sources: Seleda team page &middot; ETCPC Telegram
               </p>
             </div>
           </article>
@@ -427,13 +427,22 @@ export function PartnerPage() {
   const [form, setForm] = useState({ name: "", company: "", email: "", interest: ROUTES[0]?.title ?? "", message: "" });
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  const [offlineMailto, setOfflineMailto] = useState<string | null>(null);
   const submit = useMutation({
     mutationFn: () => api.submitInquiry(form),
     onSuccess: () => {
       setSent(true);
+      setOfflineMailto(null);
       setError("");
     },
-    onError: (e) => setError(e instanceof Error ? e.message : "Couldn't send that. Try email instead."),
+    onError: () => {
+      const subject = encodeURIComponent(`[CSEC ASTU Partner] ${form.interest} — ${form.company || form.name}`);
+      const body = encodeURIComponent(
+        `Name: ${form.name}\nCompany: ${form.company || "N/A"}\nEmail: ${form.email}\nInterest: ${form.interest}\n\n${form.message}`,
+      );
+      setOfflineMailto(`mailto:${CONTACTS.email}?subject=${subject}&body=${body}`);
+      setError("Our live inbox server is sleeping right now, so you can send this directly by email with one click below.");
+    },
   });
 
   const onSubmit = (e: FormEvent) => {
@@ -567,7 +576,20 @@ export function PartnerPage() {
                     onChange={(e) => setForm({ ...form, message: e.target.value })}
                     placeholder="What are you thinking? Roles, dates, ideas, anything helps." />
                 </div>
-                {error && <p role="alert" className="font-mono text-xs text-red-400">{error}</p>}
+                {error && (
+                  <div role="alert" className="space-y-3 border border-amber-500/40 bg-[var(--surface)] p-4">
+                    <p className="font-mono text-xs text-amber-300">{error}</p>
+                    {offlineMailto && (
+                      <a
+                        href={offlineMailto}
+                        className="keycap keycap-enter inline-flex items-center gap-2 px-5 py-2.5 font-mono text-xs font-bold uppercase tracking-[0.16em]"
+                        data-legend="MAIL"
+                      >
+                        Open pre-filled email <ArrowIcon />
+                      </a>
+                    )}
+                  </div>
+                )}
                 <button
                   type="submit"
                   disabled={submit.isPending}

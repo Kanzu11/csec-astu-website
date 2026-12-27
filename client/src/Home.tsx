@@ -64,7 +64,7 @@ function Fade({
   );
 }
 
-/** Supporting line types in with a block cursor when its chapter
+/** Supporting line reveals smoothly via rAF when its chapter
  *  settles, then the cursor rests. Reduced motion: full line at once. */
 function TypeLine({ text, active }: { text: string; active: boolean }) {
   const [shown, setShown] = useState(0);
@@ -76,13 +76,20 @@ function TypeLine({ text, active }: { text: string; active: boolean }) {
       return;
     }
     setShown(0);
-    let n = 0;
-    const id = window.setInterval(() => {
-      n += 1;
-      setShown(n);
-      if (n >= text.length) window.clearInterval(id);
-    }, 30);
-    return () => window.clearInterval(id);
+    let raf = 0;
+    let start = -1;
+    let lastN = 0;
+    const tick = (now: number) => {
+      if (start < 0) start = now;
+      const n = Math.min(text.length, Math.floor((now - start) / 28));
+      if (n !== lastN) {
+        lastN = n;
+        setShown(n);
+      }
+      if (n < text.length) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, [active, text]);
   return (
     <p className="font-serif-it mt-1 text-[clamp(1.35rem,4.5vw,2.6rem)] leading-tight text-[var(--accent)]">
@@ -345,7 +352,17 @@ function DivisionRows({
 // inside the app does not replay it. Tap, scroll or any key skips.
 let openingPlayed = false;
 
-export function Home({ items, go, spotlightVisible = true }: { items: Item[]; go: (v: View) => void; spotlightVisible?: boolean }) {
+export function Home({
+  items,
+  go,
+  spotlightVisible = true,
+  activeView = true,
+}: {
+  items: Item[];
+  go: (v: View) => void;
+  spotlightVisible?: boolean;
+  activeView?: boolean;
+}) {
   const heroRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const chapterRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -480,6 +497,10 @@ export function Home({ items, go, spotlightVisible = true }: { items: Item[]; go
   useEffect(() => {
     sceneRef.current?.setSpotlight(spotlightVisible);
   }, [spotlightVisible]);
+
+  useEffect(() => {
+    sceneRef.current?.setVisible(activeView);
+  }, [activeView]);
 
   const pickDivision = useCallback(
     (i: number) => {
@@ -663,7 +684,7 @@ export function Home({ items, go, spotlightVisible = true }: { items: Item[]; go
     };
   }, []);
 
-  const jumpTo = (i: number) => {
+  const jumpTo = useCallback((i: number) => {
     const wrap = wrapRef.current;
     if (!wrap) return;
     const scroller = getScroller(wrap);
@@ -673,12 +694,13 @@ export function Home({ items, go, spotlightVisible = true }: { items: Item[]; go
       scroller.scrollTop;
     const total = wrap.offsetHeight - scroller.clientHeight;
     scroller.scrollTo({ top: wrapTop + ((i + 1) / (LAST + 1)) * total, behavior: "smooth" });
-  };
+  }, []);
 
-const diveIn = () => jumpTo(0);
+  const diveIn = useCallback(() => jumpTo(0), [jumpTo]);
 
   // Arrow keys travel chapters; Enter on the finale opens Partner.
   useEffect(() => {
+    if (!activeView) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
@@ -694,7 +716,7 @@ const diveIn = () => jumpTo(0);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [activeView, active, go, jumpTo]);
 const chapterCls =
     "absolute inset-0 z-10 flex flex-col justify-end px-5 pb-28 pt-28 pointer-events-none [&_button]:pointer-events-auto [&_a]:pointer-events-auto sm:px-10 sm:pb-24 lg:px-16";
   // Every chapter starts hidden; the scroll timeline reveals
@@ -1177,7 +1199,7 @@ className={`absolute right-3 top-1/2 z-40 hidden -translate-y-1/2 transition-opa
                 {CLUB_PHOTOS[photoOpen].detail}
               </p>
               <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-[#7a8478]">
-                Photo: {CLUB_PHOTOS[photoOpen].sourceLabel} \u00b7{" "}
+                Photo: {CLUB_PHOTOS[photoOpen].sourceLabel} &middot;{" "}
                 <a
                   href={CLUB_PHOTOS[photoOpen].sourceUrl}
                   target="_blank"
@@ -1204,6 +1226,69 @@ className={`absolute right-3 top-1/2 z-40 hidden -translate-y-1/2 transition-opa
       )}
 
       <Marquee />
+
+      <section aria-label="12-year timeline" className="cv-auto px-5 pt-20 sm:px-10 lg:px-16">
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <MonoLabel accent>12 years in Adama</MonoLabel>
+            <h2 className="display-tight mt-3 max-w-3xl text-[clamp(2rem,5.5vw,3.8rem)] font-black uppercase">
+              A decade-plus engineering pipeline.
+            </h2>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => go("work")}
+              className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-5 py-3 font-mono text-xs uppercase tracking-[0.16em] text-[var(--text)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            >
+              Divisions &amp; projects
+            </button>
+            <button
+              type="button"
+              onClick={() => go("partner")}
+              className="keycap keycap-enter inline-flex items-center gap-2 px-6 py-3 font-mono text-xs font-bold uppercase tracking-[0.16em]"
+              data-legend="ENTER"
+            >
+              Partner with us <ArrowIcon />
+            </button>
+          </div>
+        </div>
+
+        <ol className="mt-10 grid gap-px border border-[var(--border)] bg-[var(--border)] sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            {
+              year: "2015",
+              label: "Founded at ASTU",
+              body: "Launched under the Department of Computer Science & Engineering in Adama to build peer-led engineering culture.",
+            },
+            {
+              year: "2021",
+              label: "ICPC World Finals, Dhaka",
+              body: "Team Andalus became the first Ethiopian team to reach the ICPC World Finals, alongside two ECPC gold medals.",
+            },
+            {
+              year: "2025",
+              label: "colleges.astu.edu.et",
+              body: "Club engineers shipped the centralized ASTU Colleges Portal into live university-wide production.",
+            },
+            {
+              year: "2026",
+              label: "11th ETCPC & CTF Podium",
+              body: "Hosted Ethiopia's 11th ICPC pathway contest at ASTU and placed 3rd in the Ethio telecom CTF (400,000 ETB prize).",
+            },
+          ].map((m) => (
+            <li key={m.year} className="bg-[var(--bg-2)] p-6 sm:p-7">
+              <p className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-[var(--accent)]">
+                {m.year}
+              </p>
+              <h3 className="mt-3 text-lg font-extrabold tracking-tight text-[var(--text)]">
+                {m.label}
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-[var(--dim)]">{m.body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
     </>
   );
 }

@@ -170,16 +170,16 @@ export function ExternalIcon({ className = "h-3.5 w-3.5" }: { className?: string
  *  lazy chunks without the home page pulling them in for the footer. */
 export function Footer({ go }: { go: (v: View) => void }) {
   return (
-    <footer className="mt-28 border-t border-[var(--border)] px-5 pb-10 pt-16 sm:px-10 lg:px-16">
+    <footer className="mt-24 border-t border-[var(--border)] px-5 pb-10 pt-16 sm:px-10 lg:px-16">
       <div className="flex flex-wrap items-start justify-between gap-10">
         <div>
           <Wordmark size="lg" />
           <p className="mt-5 max-w-sm leading-relaxed text-[var(--dim)]">
-            Building a community of engineers, one project at a time. Computer Science &amp;
-            Engineering Club, Adama Science and Technology University.
+            Computer Science &amp; Engineering Club at Adama Science and Technology University.
+            12th year, 140+ active members, host of ETCPC.
           </p>
         </div>
-        <nav aria-label="Footer" className="flex gap-16">
+        <nav aria-label="Footer" className="flex flex-wrap gap-14">
           <div>
             <MonoLabel>Site</MonoLabel>
             <ul className="mt-4 space-y-2.5">
@@ -188,16 +188,28 @@ export function Footer({ go }: { go: (v: View) => void }) {
                   ["home", "Home"],
                   ["work", "Divisions & work"],
                   ["events", "Events & people"],
-                  ["partner", "Partner"],
-                  ["admin", "Admin"],
+                  ["partner", "Partner with us"],
                 ] as Array<[View, string]>
               ).map(([v, label]) => (
                 <li key={v}>
-                  <button type="button" onClick={() => go(v)} className="keycap keycap-mod keycap-mini inline-flex px-3.5 py-2 font-mono text-[11px] uppercase tracking-[0.14em]">
+                  <button
+                    type="button"
+                    onClick={() => go(v)}
+                    className="link-underline min-h-0 py-0.5 font-mono text-xs uppercase tracking-[0.15em] text-[var(--dim)] hover:text-[var(--accent)]"
+                  >
                     {label}
                   </button>
                 </li>
               ))}
+              <li className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => go("admin")}
+                  className="min-h-0 py-0.5 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--faint)] transition-colors hover:text-[var(--text)]"
+                >
+                  Officer admin &rarr;
+                </button>
+              </li>
             </ul>
           </div>
           <div>
@@ -210,8 +222,12 @@ export function Footer({ go }: { go: (v: View) => void }) {
                 ["Email", `mailto:${CONTACTS.email}`],
               ].map(([label = "", href = ""]) => (
                 <li key={label}>
-                  <a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer"
-                    className="keycap keycap-mod keycap-mini inline-flex px-3.5 py-2 font-mono text-[11px] uppercase tracking-[0.14em]">
+                  <a
+                    href={href}
+                    target={href.startsWith("http") ? "_blank" : undefined}
+                    rel="noreferrer"
+                    className="link-underline font-mono text-xs uppercase tracking-[0.15em] text-[var(--dim)] hover:text-[var(--accent)]"
+                  >
                     {label}
                   </a>
                 </li>
@@ -222,10 +238,10 @@ export function Footer({ go }: { go: (v: View) => void }) {
       </div>
       <div className="hairline-t mt-14 flex flex-wrap items-center justify-between gap-3 pt-6 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--faint)]">
         <span>
-            © CSEC ASTU, Adama, Ethiopia · Club photos: club's previous site, ASTU &amp; Seleda · Room plates: original generated imagery
-          </span>
+          &copy; CSEC ASTU, Adama, Ethiopia &middot; Built by CSEC ASTU Development Division
+        </span>
         <span>
-          Think · Create · Solve <span className="text-[var(--accent)]">●</span> csec-astu.org
+          Think &middot; Create &middot; Solve <span className="text-[var(--accent)]">&bull;</span> csec-astu.org
         </span>
       </div>
     </footer>
