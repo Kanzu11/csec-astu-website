@@ -165,7 +165,7 @@ function KwTitle({
       <h2
         aria-label={word}
         className={`display-tight mt-3 font-black uppercase leading-[0.9] ${
-          small ? "text-[clamp(2.9rem,11vw,7.2rem)]" : "text-[clamp(3.6rem,14vw,9.5rem)]"
+          small ? "text-[clamp(2.4rem,8.5vw,5.4rem)]" : "text-[clamp(3.6rem,14vw,9.5rem)]"
         }`}
       >
         {[...word].map((ch, i) =>
@@ -261,13 +261,13 @@ function DivisionRows({
 }) {
   if (!interactive) {
     return (
-      <ul className="mt-2 w-full max-w-4xl" aria-hidden="true">
+      <ul className="mt-2 grid w-full max-w-5xl sm:grid-cols-2 sm:gap-x-8" aria-hidden="true">
         {list.map((d, k) => (
-          <li key={d.id} className="hairline-t flex items-baseline gap-4 py-2 sm:py-2.5">
+          <li key={d.id} className="hairline-t flex items-baseline gap-3 py-1.5">
             <span className="font-mono text-[11px] text-[var(--faint)]">
               {String(offset + k + 1).padStart(2, "0")}
             </span>
-            <span className="display-tight truncate text-[clamp(1.45rem,4.6vw,2.7rem)] font-black uppercase">
+            <span className="display-tight truncate text-[clamp(1rem,2.1vw,1.35rem)] font-black uppercase">
               {d.title}
             </span>
           </li>
@@ -276,7 +276,7 @@ function DivisionRows({
     );
   }
   return (
-    <ul className="mt-2 w-full max-w-4xl">
+    <ul className="mt-2 grid w-full max-w-5xl sm:grid-cols-2 sm:gap-x-8">
       {list.map((d, k) => {
         const i = offset + k;
         const isOpen = open === i;
@@ -294,37 +294,29 @@ function DivisionRows({
                 onFocus={() => setActiveDivision(i)}
                 aria-expanded={isOpen}
                 aria-label={`${d.title} division, ${d.subtitle}`}
-                className="group flex min-w-0 flex-1 items-baseline gap-4 py-1.5 text-left sm:py-2"
+                className="group flex min-w-0 flex-1 items-center gap-3 py-1.5 text-left"
               >
                 <span
                   className={`font-mono text-[11px] ${isActive ? "text-[var(--accent)]" : "text-[var(--faint)]"}`}
                 >
                   {String(i + 1).padStart(2, "0")}
                 </span>
-<span aria-hidden="true" className="keycap-letter">{d.title.charAt(0)}</span>
+                <span aria-hidden="true" className="keycap-letter !h-7 !w-7 !text-[11px]">{d.title.charAt(0)}</span>
                 <span
-                  className={`display-tight text-[clamp(1.2rem,5.4vw,2.4rem)] font-black uppercase leading-[0.98] transition-colors duration-300 ${
+                  className={`display-tight truncate text-[clamp(1rem,2.1vw,1.35rem)] font-black uppercase leading-[1.05] transition-colors duration-300 ${
                     isActive ? "text-[var(--accent)]" : ""
                   }`}
                 >
-                  <span className="roll">
-                    <span>{d.title}</span>
-                    <span aria-hidden="true" className="text-[var(--accent)]">
-                      {d.title}
-                    </span>
-                  </span>
-                </span>
-                <span className="ml-auto hidden shrink-0 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--dim)] lg:inline">
-                  {d.meta}
+                  {d.title}
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => go("work")}
                 aria-label={`Open divisions and work page for ${d.title}`}
-                className="keycap keycap-mod keycap-mini flex h-10 w-10 shrink-0 items-center justify-center"
+                className="flex h-8 w-8 min-h-0 shrink-0 items-center justify-center rounded-md border border-[var(--border-strong)] bg-[var(--surface)]/80 text-[var(--dim)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
               >
-                <ArrowIcon className="h-5 w-5" />
+                <ArrowIcon className="h-4 w-4" />
               </button>
             </div>
             <div
@@ -335,9 +327,9 @@ function DivisionRows({
               }}
             >
               <div className="overflow-hidden">
-                <p className="max-w-2xl pb-4 pl-9 pr-2 text-[15px] leading-relaxed text-[var(--dim)] sm:pl-12">
-                  <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent)]">
-                    {d.subtitle}, {" "}
+                <p className="max-w-md pb-3 pl-9 pr-2 text-sm leading-relaxed text-[var(--dim)]">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--accent)]">
+                    {d.subtitle} &mdash;{" "}
                   </span>
                   {d.body}
                 </p>
@@ -726,7 +718,7 @@ export function Home({
     return () => window.removeEventListener("keydown", onKey);
   }, [activeView, active, go, jumpTo]);
 const chapterCls =
-    "absolute inset-0 z-10 flex flex-col justify-end px-5 pb-28 pt-28 pointer-events-none [&_button]:pointer-events-auto [&_a]:pointer-events-auto sm:px-10 sm:pb-24 lg:px-16";
+    "absolute inset-0 z-10 flex flex-col justify-end px-5 pb-16 pt-20 pointer-events-none [&_button]:pointer-events-auto [&_a]:pointer-events-auto sm:px-10 sm:pb-14 lg:px-16";
   // Every chapter starts hidden; the scroll timeline reveals
   // exactly one at a time, hero included, never two text blocks.
   const chapterStyle = (_i: number): CSSProperties => ({

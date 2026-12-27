@@ -821,18 +821,17 @@ const CAM_LOOK: Array<[number, number, number]> = [
 // keeps its own macro angle (left track, right shoulder, top-down,
 // side profile, front finale) so the zoom never repeats itself.
 const MACRO_POS: Array<[number, number, number]> = [
-  [-1.75, 1.85, 4.35],
-  [1.85, 2.15, 4.5],
-  [0.95, 3.35, 3.9],
-  [-2.45, 1.65, 4.3],
-  [1.15, 2.0, 4.7],
+  [-1.75, 1.95, 5.05],
+  [1.85, 2.25, 5.15],
+  [0.95, 3.6, 5.15],
+  [-2.45, 1.8, 5.05],
+  [1.15, 2.1, 5.35],
 ];
 const MACRO_LOOK: Array<[number, number, number]> = [
   [0.05, 0.62, 0.45],
   [-0.05, 0.66, 0.4],
-  // BUILD looks lower so the caps ride higher in frame, clear of
-  // the title and division rows that fill the lower half.
-  [0, -0.45, 0.55],
+  // Keep BUILD centered slightly higher so lifted caps never kiss the navbar.
+  [0, 0.38, 0.55],
   [0.25, 0.62, 0.45],
   [0.2, 0.62, 0.45],
 ];
@@ -3137,25 +3136,25 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     // and the finale leaves the same clear air before ENTER.
     const phone = camera.aspect < 0.8;
     const finaleRow = chapter === 4 && !hero;
-    const capScale = phone ? 0.56 : 0.64;
+    const capScale = phone ? 0.42 : 0.46;
     const spacing = phone
       ? finaleRow
-        ? 0.74
+        ? 0.56
         : word.length >= 6
-          ? 0.72
+          ? 0.54
           : word.length === 5
-            ? 0.76
-            : 0.82
+            ? 0.58
+            : 0.62
       : finaleRow
-        ? 0.92
+        ? 0.68
         : word.length >= 6
-          ? 0.9
+          ? 0.66
           : word.length === 5
-            ? 0.94
-            : 1.02;
-    const rowCenterX = finaleRow ? (phone ? -0.64 : -0.8) : 0;
-    const enterWidth = phone ? 1 : 1.16;
-    const enterCenterX = phone ? 1.5 : 1.8;
+            ? 0.7
+            : 0.76;
+    const rowCenterX = finaleRow ? (phone ? -0.5 : -0.6) : 0;
+    const enterWidth = phone ? 0.76 : 0.86;
+    const enterCenterX = phone ? 1.15 : 1.36;
     const rowMid = (word.length - 1) / 2;
     const rowLeft = rowCenterX - rowMid * spacing - capScale / 2;
     const rowRight = finaleRow
@@ -3228,7 +3227,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       const hFov = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
       const rowMidX = (rowLeft + rowRight) / 2;
       const needed =
-        0.58 + (rowWidth / 2 + Math.abs(rowMidX - camLook.x) + 0.16) / Math.tan(hFov / 2);
+        0.58 + (rowWidth / 2 + Math.abs(rowMidX - camLook.x) + 0.35) / Math.tan(hFov / 2);
       if (camPos.z < needed) camPos.z = lerp(camPos.z, needed, lift);
     }
     if (introT < 1) {
@@ -3367,7 +3366,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       const arc = (1 - (mid > 0 ? ((i - mid) / mid) ** 2 : 0)) * 0.045;
       cap.group.position.set(
         lerp(home.x + occ * 0.06 * lift, slotX, lift),
-        lerp(home.y, 1.06 + arc + bob, lift) - press * 0.11 * lift,
+        lerp(home.y, 0.9 + arc + bob, lift) - press * 0.11 * lift,
         lerp(home.z + occ * 0.05 * lift, 0.58 + Math.abs(i - mid) * 0.018 + (i % 2) * 0.012, lift),
       );
       // Seated scale matches the board cap exactly, gap included,
@@ -3432,7 +3431,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     }
     enterCap.group.position.set(
       lerp(1.9, enterCenterX, enterLift),
-      lerp(0.3, 1.06, enterLift) - enterPress * 0.11 * enterLift,
+      lerp(0.3, 0.9, enterLift) - enterPress * 0.11 * enterLift,
       lerp(1.22, 0.58, enterLift),
     );
     enterCap.group.scale.set(
