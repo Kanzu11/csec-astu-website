@@ -104,6 +104,7 @@ export interface SceneOptions {
   onPhoto: (index: number) => void;
   onPaused: () => void;
   onKeyPress?: (letterIndex: number, accent?: boolean) => void;
+  onHoverTarget?: (label: string | null) => void;
 }
 
 const WORDS = ["CSEC", "ETCPC", "BUILD", "EVENTS", "ASTU"];
@@ -4141,6 +4142,36 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     }
   };
   let hoverAt = 0;
+  let lastHoverLabel: string | null = null;
+  const emitHover = (label: string | null) => {
+    if (label === lastHoverLabel) return;
+    lastHoverLabel = label;
+    opts.onHoverTarget?.(label);
+  };
+  const pickWithBoard = (clientX: number, clientY: number) => {
+    const primary = pick(clientX, clientY);
+    if (primary) {
+      if (typeof primary.photo === "number") return "INSPECT PRINT ↗";
+      if (typeof primary.kw === "number") {
+        if (primary.kw === 99) return "PRESS [ENTER] ↵";
+        const cap = kwCaps[primary.kw];
+        return cap ? `PRESS [${cap.letter}] ↵` : "PRESS KEY ↵";
+      }
+    }
+    if (currentRoute !== "home") return null;
+    const chapter = clamp(Math.round(progress), 0, 4);
+    const lift = progress < -0.45 ? 0 : smoother(clamp(1 - (Math.abs(progress - chapter) - 0.18) / 0.34));
+    if (lift >= 0.15) return null;
+    const rect = canvasRect.width > 0 ? canvasRect : canvas.getBoundingClientRect();
+    pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const kbHits = raycaster.intersectObjects([caseMesh, plate], false);
+    return kbHits.length > 0 ? "TYPE LIVE ON KEYBOARD ⌨" : null;
+  };
+  const onPointerLeave = () => {
+    canvas.style.cursor = "";
+    emitHover(null);
+  };
   const onPointerMove = (e: PointerEvent) => {
     if (e.pointerType !== "mouse" || !visible) return;
     const rect = canvasRect.width > 0 ? canvasRect : canvas.getBoundingClientRect();
@@ -4148,11 +4179,14 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     parallax.ty = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
     if (currentRoute !== "home") {
       canvas.style.cursor = "";
+      emitHover(null);
       return;
     }
     requestRender(160);
     if (nowThrottle()) {
-      canvas.style.cursor = pick(e.clientX, e.clientY) ? "pointer" : "";
+      const label = pickWithBoard(e.clientX, e.clientY);
+      canvas.style.cursor = label ? "pointer" : "";
+      emitHover(label);
     }
     function nowThrottle() {
       const t = performance.now();
@@ -4168,6 +4202,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointerup", onPointerUp);
   canvas.addEventListener("pointermove", onPointerMove, { passive: true });
+  canvas.addEventListener("pointerleave", onPointerLeave, { passive: true });
   canvas.addEventListener("webglcontextlost", onContextLost);
 
   setPrint(prints[0]!, opts.chapterPhoto[0] ?? 0);
@@ -4223,6 +4258,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
         routeCrossStart = now;
         lastSubRoute = route;
         canvas.style.cursor = "";
+        emitHover(null);
         requestRender(620);
       } else if (route === "home") {
         requestRender(620);
@@ -4380,6 +4416,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("webglcontextlost", onContextLost);
       scene.traverse((o) => {
         const renderable = o as THREE.Mesh | THREE.Points | THREE.Sprite;

@@ -47,6 +47,13 @@ import {
 // No mode switch, no frame-rate readout, one experience.
 
 const CHAPTERS = ["csec", "etcpc", "build", "events", "astu-enter"];
+const STUDIO_TELEMETRY = [
+  "ADAMA LAB · 08:40 EAT · 5400K KEY",
+  "ASTU AUDITORIUM · 11:15 EAT · 6200K",
+  "SYSTEMS BAY · 14:30 EAT · 6500K",
+  "SUNDAY TALKS · 18:35 EAT · 3200K DUSK",
+  "PARTNER STUDIO · 10:00 EAT · FULL RIG",
+];
 const LAST = CHAPTERS.length - 1;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const smoother01 = (v: number) => {
@@ -372,8 +379,10 @@ export function Home({
   const focusRef = useRef<HTMLDivElement>(null);
   const fgRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<SceneHandle | null>(null);
+  const cursorRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef(-1);
   const typedCmdRef = useRef(0);
+  const [hoverLabel, setHoverLabel] = useState<string | null>(null);
   const [sceneState, setSceneState] = useState<"loading" | "on" | "off">("loading");
   const [active, setActive] = useState(-1);
   const [booting, setBooting] = useState(
@@ -475,6 +484,7 @@ export function Home({
             onPhoto: (index) => setPhotoOpen(index),
             onKeyPress: (idx, isEnter) =>
               playKeyThock({ pitch: 0.94 + (idx % 5) * 0.03, accent: isEnter, volume: 0.72 }),
+            onHoverTarget: (label) => setHoverLabel(label),
             onPaused: () => setSceneState("off"),
           });
           sceneRef.current = handle;
@@ -505,7 +515,19 @@ export function Home({
   useEffect(() => {
     sceneRef.current?.setVisible(view !== "admin");
     sceneRef.current?.setRoutePose(view);
+    if (view !== "home") setHoverLabel(null);
   }, [view]);
+
+  // Zero-re-render GPU transform tracking for contextual 3D reticle pill.
+  useEffect(() => {
+    if (!activeView) return;
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || !cursorRef.current) return;
+      cursorRef.current.style.transform = `translate3d(${e.clientX + 18}px, ${e.clientY + 18}px, 0)`;
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => window.removeEventListener("pointermove", onMove);
+  }, [activeView]);
 
   const pickDivision = useCallback(
     (i: number) => {
@@ -1234,6 +1256,36 @@ className={`absolute right-3 top-1/2 z-40 hidden -translate-y-1/2 transition-opa
               ))}
             </div>
           </nav>
+          )}
+          {/* Contextual 3D hover reticle pill (zero React re-renders per mouse move). */}
+          {activeView && (
+            <div
+              ref={cursorRef}
+              aria-hidden="true"
+              className={`pointer-events-none fixed left-0 top-0 z-50 hidden items-center gap-2 rounded-full border border-[var(--accent)]/60 bg-[#05080d]/90 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--text)] transition-opacity duration-150 lg:flex ${
+                hoverLabel ? "opacity-100" : "opacity-0"
+              }`}
+              style={{ transform: "translate3d(-999px, -999px, 0)", willChange: "transform" }}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+              <span>{hoverLabel ?? ""}</span>
+            </div>
+          )}
+          {/* Adama Campus Studio Telemetry Stamp */}
+          {activeView && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-4 right-5 z-20 hidden items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--faint)] sm:flex lg:right-16"
+            >
+              {active < 0 && (
+                <span className="rounded border border-[var(--border-strong)] bg-[#05080d]/55 px-2 py-0.5 text-[9px] text-[var(--dim)]">
+                  ⌨ Live keyboard
+                </span>
+              )}
+              <span className="text-[var(--dim)]/90">
+                {STUDIO_TELEMETRY[Math.max(0, active)] ?? STUDIO_TELEMETRY[0]}
+              </span>
+            </div>
           )}
           </div>
         </div>
