@@ -2252,12 +2252,45 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     ctx.fillStyle = "rgba(61,255,122,0.08)";
     ctx.font = "900 150px Archivo, sans-serif";
     ctx.fillText(WORDS[screenChapter] ?? "CSEC", 430, 470);
+    // Subtle optical IPS subpixel phosphor micro-grid & panel-corner falloff.
+    if (subpixelPattern) {
+      ctx.save();
+      ctx.globalAlpha = 0.05;
+      ctx.fillStyle = subpixelPattern;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+    const panelVig = ctx.createRadialGradient(w / 2, h / 2, h * 0.34, w / 2, h / 2, w * 0.62);
+    panelVig.addColorStop(0, "rgba(0,0,0,0)");
+    panelVig.addColorStop(1, "rgba(0,0,0,0.24)");
+    ctx.fillStyle = panelVig;
+    ctx.fillRect(0, 0, w, h);
     if (screenOn < 1) {
       ctx.fillStyle = `rgba(0,0,0,${1 - screenOn})`;
       ctx.fillRect(0, 0, w, h);
     }
     screenTex.needsUpdate = true;
   };
+  const subpixelPattern = (() => {
+    const t = document.createElement("canvas");
+    t.width = 64;
+    t.height = 64;
+    const g = t.getContext("2d");
+    if (!g) return null;
+    for (let y = 0; y < 64; y += 2) {
+      g.fillStyle = "rgba(0,0,0,0.55)";
+      g.fillRect(0, y, 64, 1);
+    }
+    for (let x = 0; x < 64; x += 6) {
+      g.fillStyle = "rgba(255,90,90,0.28)";
+      g.fillRect(x, 0, 1, 64);
+      g.fillStyle = "rgba(80,255,140,0.28)";
+      g.fillRect(x + 2, 0, 1, 64);
+      g.fillStyle = "rgba(90,170,255,0.28)";
+      g.fillRect(x + 4, 0, 1, 64);
+    }
+    return screenCtx.createPattern(t, "repeat");
+  })();
   drawScreen();
   opts.photos.forEach((p, i) => {
     const img = new Image();
@@ -2305,17 +2338,58 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   );
   screen.position.set(0, 2.32, 0.092);
   monitor.add(screen);
+  // Optical IPS anti-glare micro-coat: fine etched grain, inner bezel chamfer
+  // shadow/glint, and tiny micro-dust specks catching grazing room light.
+  const screenCoatTex = canvasTexture(512, 256, (ctx, w, h) => {
+    const img = ctx.createImageData(w, h);
+    const data = img.data;
+    const rand = rng(4409);
+    for (let i = 0; i < data.length; i += 4) {
+      const v = 138 + Math.floor((rand() - 0.5) * 26);
+      data[i] = v;
+      data[i + 1] = Math.min(255, v + 4);
+      data[i + 2] = Math.min(255, v + 2);
+      data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    // Faint inner bezel edge shadow & specular chamfer.
+    const edgeL = ctx.createLinearGradient(0, 0, 22, 0);
+    edgeL.addColorStop(0, "rgba(0,0,0,0.45)");
+    edgeL.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = edgeL;
+    ctx.fillRect(0, 0, 22, h);
+    const edgeR = ctx.createLinearGradient(w, 0, w - 22, 0);
+    edgeR.addColorStop(0, "rgba(0,0,0,0.45)");
+    edgeR.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = edgeR;
+    ctx.fillRect(w - 22, 0, 22, h);
+    ctx.strokeStyle = "rgba(255,255,255,0.28)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, w - 2, h - 2);
+    // ~36 microscopic optical glass dust specks.
+    for (let i = 0; i < 36; i++) {
+      const dx = 18 + rand() * (w - 36);
+      const dy = 14 + rand() * (h - 28);
+      const dr = 0.7 + rand() * 1.1;
+      ctx.fillStyle = rand() > 0.35 ? "rgba(255,255,255,0.65)" : "rgba(220,248,232,0.5)";
+      ctx.beginPath();
+      ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
   const screenGlass = new THREE.Mesh(
     new THREE.PlaneGeometry(5.5, 3.09),
     new THREE.MeshPhysicalMaterial({
       color: "#dfeee6",
+      map: screenCoatTex,
+      roughnessMap: screenCoatTex,
       transparent: true,
-      opacity: 0.07,
-      roughness: 0.06,
+      opacity: 0.095,
+      roughness: 0.14,
       metalness: 0,
       clearcoat: 1,
-      clearcoatRoughness: 0.08,
-      envMapIntensity: 1.6,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 1.75,
       depthWrite: false,
     }),
   );
@@ -4441,6 +4515,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       });
       macroRoughTex.dispose();
       taskConeTex.dispose();
+      screenCoatTex.dispose();
       wallAoTex.dispose();
       exteriorWinTex.dispose();
       wallGoboTex.dispose();
