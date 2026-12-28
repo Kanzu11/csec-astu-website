@@ -511,8 +511,32 @@ input, textarea, select {
 .cine-bar-t { top: 0; transform: translateY(-100%); }
 .cine-bar-b { bottom: 0; transform: translateY(100%); }
 .focus-vignette {
-  background: radial-gradient(ellipse 72% 62% at 50% 44%, transparent 52%, rgba(3, 6, 5, 0.72) 100%);
+  background: radial-gradient(ellipse 70% 60% at 50% 44%, transparent 48%, rgba(3, 6, 8, 0.78) 100%);
   will-change: opacity;
+}
+
+/* Tactile sound toggle equalizer bars (compositor scaleY only). */
+@keyframes eq-pulse {
+  0%, 100% { transform: scaleY(0.32); }
+  50% { transform: scaleY(1); }
+}
+.eq-bar {
+  display: block;
+  width: 2px;
+  height: 11px;
+  border-radius: 1px;
+  background: currentColor;
+  transform-origin: bottom;
+  transform: scaleY(0.32);
+  opacity: 0.75;
+}
+.eq-bar.is-on {
+  opacity: 1;
+  animation: eq-pulse 0.9s var(--ease) infinite;
+  animation-delay: var(--d, 0s);
+}
+@media (prefers-reduced-motion: reduce) {
+  .eq-bar.is-on { animation: none; transform: scaleY(0.72); }
 }
 /* Foreground depth during chapter travel: two soft dark shapes at
    the frame edges, like passing a door frame and a plant, heavily

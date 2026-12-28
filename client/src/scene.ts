@@ -99,6 +99,7 @@ export interface SceneOptions {
   onReady: () => void;
   onPhoto: (index: number) => void;
   onPaused: () => void;
+  onKeyPress?: (letterIndex: number, accent?: boolean) => void;
 }
 
 const WORDS = ["CSEC", "ETCPC", "BUILD", "EVENTS", "ASTU"];
@@ -196,6 +197,38 @@ function plasterTexture(rBase = 34, gBase = 37, bBase = 41, variance = 14): THRE
   });
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(5, 3);
+  return tex;
+}
+
+function macroRoughnessTexture(): THREE.CanvasTexture {
+  const tex = canvasTexture(256, 256, (ctx, w, h) => {
+    const img = ctx.createImageData(w, h);
+    const data = img.data;
+    const rand = rng(9041);
+    for (let i = 0; i < data.length; i += 4) {
+      const v = 132 + Math.floor((rand() - 0.5) * 44);
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    // Soft macro sheen clouds (trowelled plaster, worn desk polish, resin floor).
+    for (let i = 0; i < 24; i++) {
+      const cx = rand() * w;
+      const cy = rand() * h;
+      const rad = 28 + rand() * 58;
+      const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+      const tone = 85 + Math.floor(rand() * 100);
+      g.addColorStop(0, `rgba(${tone},${tone},${tone},0.34)`);
+      g.addColorStop(1, `rgba(${tone},${tone},${tone},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+    }
+  });
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 3);
   return tex;
 }
 
@@ -876,7 +909,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   const scene = new THREE.Scene();
   const bgColor = new THREE.Color(ROOMS[0]!.fog);
   scene.background = bgColor;
-  const fog = new THREE.Fog(new THREE.Color(ROOMS[0]!.fog), 13, 30);
+  const fog = new THREE.Fog(new THREE.Color(ROOMS[0]!.fog), 8.5, 25);
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(34, 1.6, 0.1, 60);
 
@@ -896,42 +929,50 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     if (studioEnvs.has(index)) return;
     const rig = ROOMS[index] ?? ROOMS[0]!;
     const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 128;
+    c.width = 512;
+    c.height = 256;
     const ctx = c.getContext("2d");
     if (!ctx) return;
-    const grad = ctx.createLinearGradient(0, 0, 0, 128);
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
     grad.addColorStop(0, rig.hemiSky);
     grad.addColorStop(0.45, rig.fog);
     grad.addColorStop(0.55, "#2b251f");
     grad.addColorStop(1, rig.hemiGround);
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 256, 128);
-    // Window softbox aligned to keyPos side, with Venetian slat bars
-    // so brushed aluminium and keycap bevels catch crisp streaks.
-    const wx = rig.keyPos[0] < 0 ? 52 : 204;
-    const winGrad = ctx.createRadialGradient(wx, 46, 4, wx, 46, 44);
-    winGrad.addColorStop(0, rig.key);
-    winGrad.addColorStop(0.45, rig.hemiSky);
+    ctx.fillRect(0, 0, 512, 256);
+    // Overhead architectural LED linear diffuser strip for crisp edge reflections.
+    ctx.fillStyle = "rgba(245,250,255,0.65)";
+    ctx.fillRect(190, 14, 132, 5);
+    // Window softbox aligned to keyPos side, with high-contrast Venetian slats
+    // and specular core so brushed aluminium and keycap bevels catch crisp streaks.
+    const wx = rig.keyPos[0] < 0 ? 104 : 408;
+    const winGrad = ctx.createRadialGradient(wx, 92, 8, wx, 92, 88);
+    winGrad.addColorStop(0, "rgba(255,255,255,0.92)");
+    winGrad.addColorStop(0.28, rig.key);
+    winGrad.addColorStop(0.58, rig.hemiSky);
     winGrad.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = winGrad;
-    ctx.fillRect(wx - 48, 4, 96, 84);
-    ctx.fillStyle = "rgba(18,20,24,0.45)";
-    for (let y = 20; y < 74; y += 7) {
-      ctx.fillRect(wx - 28, y, 56, 2);
+    ctx.fillRect(wx - 96, 8, 192, 168);
+    ctx.fillStyle = "rgba(12,15,20,0.62)";
+    for (let y = 38; y < 152; y += 14) {
+      ctx.fillRect(wx - 58, y, 116, 4);
+    }
+    ctx.fillStyle = "rgba(255,255,255,0.52)";
+    for (let y = 46; y < 146; y += 14) {
+      ctx.fillRect(wx - 52, y, 104, 2);
     }
     // Warm tungsten wall bias spot behind the monitor.
-    const bias = ctx.createRadialGradient(128, 62, 2, 128, 62, 34);
-    bias.addColorStop(0, "rgba(255,168,88,0.65)");
+    const bias = ctx.createRadialGradient(256, 124, 4, 256, 124, 68);
+    bias.addColorStop(0, "rgba(255,168,88,0.72)");
     bias.addColorStop(1, "rgba(255,168,88,0)");
     ctx.fillStyle = bias;
-    ctx.fillRect(90, 26, 76, 72);
+    ctx.fillRect(180, 52, 152, 144);
     // Subtle emerald monitor/switch bounce toward the desk plane.
-    const em = ctx.createRadialGradient(128, 86, 2, 128, 86, 26);
-    em.addColorStop(0, "rgba(61,255,122,0.38)");
+    const em = ctx.createRadialGradient(256, 172, 4, 256, 172, 52);
+    em.addColorStop(0, "rgba(61,255,122,0.42)");
     em.addColorStop(1, "rgba(61,255,122,0)");
     ctx.fillStyle = em;
-    ctx.fillRect(100, 60, 56, 52);
+    ctx.fillRect(200, 120, 112, 104);
 
     const equirect = new THREE.CanvasTexture(c);
     equirect.mapping = THREE.EquirectangularReflectionMapping;
@@ -986,6 +1027,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
 
   const noise = noiseTexture();
   const plasterTex = plasterTexture();
+  const macroRoughTex = macroRoughnessTexture();
   const std = (params: THREE.MeshStandardMaterialParameters) =>
     new THREE.MeshStandardMaterial({ envMapIntensity: 0.75, ...params });
   const graphite = std({ color: "#a9b2ba", map: absScan, roughness: 0.5, metalness: 0.22, bumpMap: absScan, bumpScale: 0.7 });
@@ -1043,18 +1085,20 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     map: plasterTex,
     bumpMap: plasterTex,
     bumpScale: 0.35,
-    roughness: 0.9,
+    roughness: 0.92,
+    roughnessMap: macroRoughTex,
     metalness: 0.02,
     envMapIntensity: 0.45,
   });
   const floorMat = std({
-    color: "#22201e",
+    color: "#1d1c1b",
     map: plasterTex,
     bumpMap: plasterTex,
     bumpScale: 0.25,
-    roughness: 0.7,
-    metalness: 0.05,
-    envMapIntensity: 0.55,
+    roughness: 0.52,
+    roughnessMap: macroRoughTex,
+    metalness: 0.08,
+    envMapIntensity: 0.88,
   });
   const studioFloor = new THREE.Mesh(new THREE.PlaneGeometry(36, 30), floorMat);
   studioFloor.rotation.x = -Math.PI / 2;
@@ -1074,6 +1118,41 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   backWall.position.set(0, 3.1, -4.65);
   backWall.receiveShadow = true;
   room.add(backWall);
+
+  // Baked architectural wall-ceiling, baseboard & corner ambient occlusion falloff.
+  const wallAoTex = canvasTexture(512, 256, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const top = ctx.createLinearGradient(0, 0, 0, h * 0.34);
+    top.addColorStop(0, "rgba(0,0,0,0.78)");
+    top.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = top;
+    ctx.fillRect(0, 0, w, h * 0.34);
+
+    const bot = ctx.createLinearGradient(0, h, 0, h * 0.64);
+    bot.addColorStop(0, "rgba(0,0,0,0.82)");
+    bot.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = bot;
+    ctx.fillRect(0, h * 0.64, w, h * 0.36);
+
+    const left = ctx.createLinearGradient(0, 0, w * 0.26, 0);
+    left.addColorStop(0, "rgba(0,0,0,0.72)");
+    left.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = left;
+    ctx.fillRect(0, 0, w * 0.26, h);
+
+    const right = ctx.createLinearGradient(w, 0, w * 0.74, 0);
+    right.addColorStop(0, "rgba(0,0,0,0.72)");
+    right.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = right;
+    ctx.fillRect(w * 0.74, 0, w * 0.26, h);
+  });
+  const wallAo = new THREE.Mesh(
+    new THREE.PlaneGeometry(25, 11.8),
+    new THREE.MeshBasicMaterial({ map: wallAoTex, transparent: true, opacity: 0.62, depthWrite: false }),
+  );
+  wallAo.position.set(0, 3.1, -4.49);
+  wallAo.renderOrder = 0;
+  room.add(wallAo);
 
   const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(26, 12), wallMat);
   leftWall.rotation.y = Math.PI / 2;
@@ -1130,9 +1209,64 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   slats.instanceMatrix.needsUpdate = true;
   room.add(slats);
 
+  // Out-of-focus exterior depth behind the Venetian blinds: sky horizon glow,
+  // blurred campus building/tree silhouettes and distant bokeh lights.
+  const exteriorWinTex = canvasTexture(256, 512, (ctx, w, h) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#d2dfee");
+    sky.addColorStop(0.42, "#eef3f8");
+    sky.addColorStop(0.62, "#fff5e4");
+    sky.addColorStop(0.74, "#6f7782");
+    sky.addColorStop(1, "#2a3038");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // Horizon solar haze band.
+    const haze = ctx.createLinearGradient(0, h * 0.44, 0, h * 0.74);
+    haze.addColorStop(0, "rgba(255,244,224,0)");
+    haze.addColorStop(0.55, "rgba(255,244,224,0.68)");
+    haze.addColorStop(1, "rgba(255,244,224,0)");
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, h * 0.44, w, h * 0.3);
+
+    // Distant blurred campus architecture silhouettes.
+    const rand = rng(612);
+    ctx.fillStyle = "rgba(42,50,60,0.42)";
+    for (let i = 0; i < 6; i++) {
+      const bx = i * 44 - 8 + rand() * 14;
+      const bw = 34 + rand() * 26;
+      const bh = 68 + rand() * 115;
+      ctx.fillRect(bx, h * 0.78 - bh * 0.65, bw, bh + h * 0.25);
+    }
+
+    // Soft out-of-focus tree canopy blobs along the lower third.
+    for (let i = 0; i < 16; i++) {
+      const cx = rand() * w;
+      const cy = h * (0.68 + rand() * 0.28);
+      const rad = 28 + rand() * 44;
+      const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+      g.addColorStop(0, "rgba(30,38,44,0.58)");
+      g.addColorStop(1, "rgba(30,38,44,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+    }
+
+    // Distant warm window/street bokeh specks visible especially at dusk.
+    for (let i = 0; i < 18; i++) {
+      const bx = rand() * w;
+      const by = h * (0.64 + rand() * 0.24);
+      const rad = 5 + rand() * 10;
+      const g = ctx.createRadialGradient(bx, by, 1, bx, by, rad);
+      g.addColorStop(0, "rgba(255,244,216,0.75)");
+      g.addColorStop(1, "rgba(255,244,216,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(bx - rad, by - rad, rad * 2, rad * 2);
+    }
+  });
+
   // Recessed studio window bays (left & right) with Venetian blinds.
-  const winGlowLeftMat = new THREE.MeshBasicMaterial({ color: "#ffe5be", transparent: true, opacity: 0.85 });
-  const winGlowRightMat = new THREE.MeshBasicMaterial({ color: "#dceaff", transparent: true, opacity: 0.25 });
+  const winGlowLeftMat = new THREE.MeshBasicMaterial({ map: exteriorWinTex, color: "#ffe5be", transparent: true, opacity: 0.85 });
+  const winGlowRightMat = new THREE.MeshBasicMaterial({ map: exteriorWinTex, color: "#dceaff", transparent: true, opacity: 0.25 });
   const louverGeo = new THREE.BoxGeometry(3.2, 0.04, 0.12);
   const louverMat = std({ color: "#282e35", roughness: 0.45, metalness: 0.4 });
   const buildWindowBay = (cx: number, glowMat: THREE.MeshBasicMaterial) => {
@@ -1225,7 +1359,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   scene.add(desk);
   const deskTop = rbox(
     17, 0.3, 8.6, 0.05,
-    std({ map: oakScan, bumpMap: oakScan, bumpScale: 0.8, roughness: 0.46, metalness: 0, envMapIntensity: 0.75 }),
+    std({ map: oakScan, bumpMap: oakScan, bumpScale: 0.8, roughness: 0.44, roughnessMap: macroRoughTex, metalness: 0, envMapIntensity: 0.85 }),
     0, -0.15, 0.55,
   );
   desk.add(shadowed(deskTop, false, true));
@@ -1351,50 +1485,119 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   screenSpill.renderOrder = 2;
   scene.add(screenSpill);
 
-  // Light shafts: two additive gradient planes angled from the
-  // window side of each room, behind the desk so the monitor and
-  // tower occlude them and the depth reads real. Colour, side,
-  // tilt and strength follow the room rig on the same timeline as
-  // the key light, so the shaft always agrees with the shadows.
-  const shaftTex = canvasTexture(256, 256, (ctx, w, h) => {
-    const across = ctx.createLinearGradient(0, 0, w, 0);
-    across.addColorStop(0, "rgba(255,255,255,0)");
-    across.addColorStop(0.28, "rgba(255,255,255,0.55)");
-    across.addColorStop(0.52, "rgba(255,255,255,0.9)");
-    across.addColorStop(0.76, "rgba(255,255,255,0.4)");
-    across.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = across;
-    ctx.fillRect(0, 0, w, h);
-    const along = ctx.createLinearGradient(0, 0, 0, h);
-    along.addColorStop(0, "rgba(0,0,0,0)");
-    along.addColorStop(0.75, "rgba(0,0,0,0.25)");
-    along.addColorStop(1, "rgba(0,0,0,0.92)");
+  // Volumetric Fresnel-faded Venetian sunbeams: three crossed shader
+  // planes per window side that attenuate smoothly edge-on (no flat
+  // card cutoff in top-down BUILD or side EVENTS angles), modulated
+  // by louver stripes and vertical distance decay. Zero extra passes.
+  const beamColor = new THREE.Color("#ffe7c2");
+  const beamUniforms: Array<{ uColor: { value: THREE.Color }; uOpacity: { value: number } }> = [];
+  const makeBeamMat = (opacityMul: number, louverFreq: number) => {
+    const uniforms = {
+      uColor: { value: beamColor.clone() },
+      uOpacity: { value: 0.15 },
+      uMul: { value: opacityMul },
+      uFreq: { value: louverFreq },
+    };
+    beamUniforms.push(uniforms);
+    return new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mvPos.xyz);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        uniform float uMul;
+        uniform float uFreq;
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          float facing = pow(max(abs(dot(normalize(vNormalView), normalize(vViewDir))), 0.0001), 1.35);
+          float across = smoothstep(0.0, 0.3, vUv.x) * smoothstep(1.0, 0.66, vUv.x);
+          float along = smoothstep(1.0, 0.82, vUv.y) * pow(max(clamp(vUv.y, 0.0, 1.0), 0.0001), 1.15);
+          float slats = 0.68 + 0.32 * sin(vUv.x * uFreq + vUv.y * 6.0);
+          float alpha = uOpacity * uMul * facing * across * along * slats;
+          gl_FragColor = vec4(uColor, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+  };
+  const beamMats = [
+    makeBeamMat(1.0, 22.0),
+    makeBeamMat(0.65, 17.0),
+    makeBeamMat(0.48, 15.0),
+  ];
+  const beamGroup = new THREE.Group();
+  beamGroup.position.set(-3.1, 2.65, -2.35);
+  beamGroup.rotation.z = 0.52;
+  const beamPrimary = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 7.8), beamMats[0]);
+  beamPrimary.rotation.y = 0.12;
+  beamPrimary.renderOrder = 1;
+  const beamCross = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 7.6), beamMats[1]);
+  beamCross.position.set(0.15, 0, -0.25);
+  beamCross.rotation.y = -0.58;
+  beamCross.renderOrder = 1;
+  const beamSecondary = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 7.2), beamMats[2]);
+  beamSecondary.position.set(1.35, 0.1, -0.35);
+  beamSecondary.rotation.y = 0.24;
+  beamSecondary.renderOrder = 1;
+  beamGroup.add(beamPrimary, beamCross, beamSecondary);
+  scene.add(beamGroup);
+
+  // Diagonal Venetian gobo light bands falling across the back plaster wall & oak slats.
+  const wallGoboTex = canvasTexture(512, 512, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(-0.28);
+    ctx.translate(-w / 2, -h / 2);
+    for (let i = 0; i < 8; i++) {
+      const y = 36 + i * 58;
+      const band = ctx.createLinearGradient(0, y, 0, y + 36);
+      band.addColorStop(0, "rgba(255,255,255,0)");
+      band.addColorStop(0.28, "rgba(255,255,255,0.68)");
+      band.addColorStop(0.72, "rgba(255,255,255,0.68)");
+      band.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = band;
+      ctx.fillRect(-60, y, w + 120, 36);
+    }
+    ctx.restore();
+    const mask = ctx.createRadialGradient(w / 2, h / 2, 24, w / 2, h / 2, w * 0.52);
+    mask.addColorStop(0, "rgba(0,0,0,0)");
+    mask.addColorStop(0.62, "rgba(0,0,0,0.32)");
+    mask.addColorStop(1, "rgba(0,0,0,1)");
     ctx.globalCompositeOperation = "destination-out";
-    ctx.fillStyle = along;
+    ctx.fillStyle = mask;
     ctx.fillRect(0, 0, w, h);
     ctx.globalCompositeOperation = "source-over";
   });
-  const shaftMat = new THREE.MeshBasicMaterial({
-    map: shaftTex,
+  const wallGoboMat = new THREE.MeshBasicMaterial({
+    map: wallGoboTex,
     color: "#ffe7c2",
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.12,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
   });
-  const shaft = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 7.5), shaftMat);
-  shaft.position.set(-3.1, 2.6, -2.3);
-  shaft.rotation.z = 0.52;
-  shaft.renderOrder = 1;
-  scene.add(shaft);
-  const shaft2Mat = shaftMat.clone();
-  shaft2Mat.opacity = 0.07;
-  const shaft2 = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 7), shaft2Mat);
-  shaft2.position.set(-1.6, 2.7, -2.5);
-  shaft2.rotation.z = 0.52;
-  shaft2.renderOrder = 1;
-  scene.add(shaft2);
+  const wallGobo = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 5.8), wallGoboMat);
+  wallGobo.position.set(-3.2, 2.95, -4.44);
+  wallGobo.renderOrder = 1;
+  scene.add(wallGobo);
+
   // Per-room shaft rig: window side, tilt, strength, tint. The
   // evening room gets the strongest, warmest shaft; the boardroom
   // finale is bright and even, so its shaft nearly vanishes.
@@ -1406,6 +1609,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     { x: 3.4, rot: -0.46, op: 0.07, color: "#fff1dd" },
   ];
   let shaftOpacity = 0.15;
+  let shaftX = -3.1;
 
   // Grounding the desk in the photographic room: a soft floor
   // shadow under the slab and legs, and a broad shadow bloom
@@ -2049,12 +2253,63 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   barDiffuser.position.set(0, -0.052, 0.02);
   lightBar.add(barDiffuser);
   monitor.add(lightBar);
+  // Subtle horizontal anamorphic lens glint texture for bright practical lights.
+  const anamorphicTex = canvasTexture(256, 32, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const hor = ctx.createLinearGradient(0, 0, w, 0);
+    hor.addColorStop(0, "rgba(255,255,255,0)");
+    hor.addColorStop(0.28, "rgba(255,255,255,0.22)");
+    hor.addColorStop(0.5, "rgba(255,255,255,0.95)");
+    hor.addColorStop(0.72, "rgba(255,255,255,0.22)");
+    hor.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = hor;
+    ctx.fillRect(0, 0, w, h);
+    const ver = ctx.createLinearGradient(0, 0, 0, h);
+    ver.addColorStop(0, "rgba(0,0,0,1)");
+    ver.addColorStop(0.38, "rgba(0,0,0,0.38)");
+    ver.addColorStop(0.5, "rgba(0,0,0,0)");
+    ver.addColorStop(0.62, "rgba(0,0,0,0.38)");
+    ver.addColorStop(1, "rgba(0,0,0,1)");
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = ver;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "source-over";
+    const pin = ctx.createRadialGradient(w / 2, h / 2, 1, w / 2, h / 2, 9);
+    pin.addColorStop(0, "rgba(255,255,255,1)");
+    pin.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = pin;
+    ctx.fillRect(w / 2 - 10, h / 2 - 10, 20, 20);
+  });
+  const barGlintMat = new THREE.MeshBasicMaterial({
+    map: anamorphicTex,
+    color: "#ffeacc",
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const barGlint = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 0.09), barGlintMat);
+  barGlint.position.set(0, 3.965, 0.17);
+  barGlint.renderOrder = 6;
+  monitor.add(barGlint);
   const powerLed = new THREE.Mesh(
     new THREE.CircleGeometry(0.028, 16),
     new THREE.MeshBasicMaterial({ color: "#3dff7a" }),
   );
   powerLed.position.set(2.62, 0.68, 0.095);
   monitor.add(powerLed);
+  const ledGlintMat = new THREE.MeshBasicMaterial({
+    map: anamorphicTex,
+    color: "#3dff7a",
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const ledGlint = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.055), ledGlintMat);
+  ledGlint.position.set(2.62, 0.68, 0.105);
+  ledGlint.renderOrder = 6;
+  monitor.add(ledGlint);
   // Webcam lens in the top bezel with a glass glint, and the tiny
   // bezel screws in each corner.
   const webcam = new THREE.Mesh(
@@ -2357,6 +2612,19 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   towerHalo.position.set(-TW / 2 + 0.06, TH / 2, 0.15);
   towerHalo.renderOrder = 3;
   tower.add(towerHalo);
+  const towerGlintMat = new THREE.MeshBasicMaterial({
+    map: anamorphicTex,
+    color: "#3dff7a",
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const towerGlint = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.08), towerGlintMat);
+  towerGlint.rotation.y = -Math.PI / 2;
+  towerGlint.position.set(-TW / 2 - 0.03, 2.95, TD / 2 - 0.34);
+  towerGlint.renderOrder = 7;
+  tower.add(towerGlint);
   for (const [sy, sz] of [[0.24, 1.18], [0.24, -1.18], [TH - 0.24, 1.18], [TH - 0.24, -1.18]] as const) {
     const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 18), screwMat);
     screw.rotation.z = Math.PI / 2;
@@ -2876,41 +3144,79 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     getKwTextures(ch, false);
   }
 
-  // Dust motes inside the light shaft only: a diagonal volume
-  // from the window side down to the desk, so the motes brighten
-  // exactly where the shaft falls and nowhere else.
-  const dustCount = 150;
+  // Dual-layer atmospheric dust & optical bokeh motes (1 draw call):
+  // 140 crisp sunbeam micro-motes + 50 softer foreground air bokeh discs.
+  const dustCount = 190;
   const dustPos = new Float32Array(dustCount * 3);
+  const dustSize = new Float32Array(dustCount);
+  const dustAlpha = new Float32Array(dustCount);
   const dustSeed = new Float32Array(dustCount);
   {
     const rand = rng(2027);
     for (let i = 0; i < dustCount; i++) {
-      const t = rand();
-      dustPos[i * 3] = lerp(-4.4, 0.8, t) + (rand() - 0.5) * 1.5;
-      dustPos[i * 3 + 1] = lerp(4.1, 0.35, t) + (rand() - 0.5) * 1.0;
-      dustPos[i * 3 + 2] = -2.1 + rand() * 2.6;
+      if (i < 140) {
+        const t = rand();
+        dustPos[i * 3] = lerp(-4.4, 0.9, t) + (rand() - 0.5) * 1.7;
+        dustPos[i * 3 + 1] = lerp(4.2, 0.3, t) + (rand() - 0.5) * 1.1;
+        dustPos[i * 3 + 2] = -2.2 + rand() * 2.8;
+        dustSize[i] = 0.028 + rand() * 0.027;
+        dustAlpha[i] = 0.55 + rand() * 0.4;
+      } else {
+        dustPos[i * 3] = (rand() - 0.5) * 8.4;
+        dustPos[i * 3 + 1] = 0.25 + rand() * 3.15;
+        dustPos[i * 3 + 2] = -1.5 + rand() * 4.9;
+        dustSize[i] = 0.065 + rand() * 0.06;
+        dustAlpha[i] = 0.16 + rand() * 0.18;
+      }
       dustSeed[i] = rand() * Math.PI * 2;
     }
   }
   const dustGeo = new THREE.BufferGeometry();
   dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
-  const dust = new THREE.Points(
-    dustGeo,
-    new THREE.PointsMaterial({
-      map: canvasTexture(64, 64, (ctx) => {
-        const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-        g.addColorStop(0, "rgba(255,246,224,0.9)");
-        g.addColorStop(1, "rgba(255,246,224,0)");
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, 64, 64);
-      }),
-      size: 0.045,
-      transparent: true,
-      opacity: 0.4,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    }),
-  );
+  dustGeo.setAttribute("aSize", new THREE.BufferAttribute(dustSize, 1));
+  dustGeo.setAttribute("aAlpha", new THREE.BufferAttribute(dustAlpha, 1));
+  dustGeo.setAttribute("aSeed", new THREE.BufferAttribute(dustSeed, 1));
+  const dustUniforms = {
+    uColor: { value: beamColor.clone() },
+    uOpacity: { value: 0.42 },
+    uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.5) },
+    uTime: { value: 0 },
+  };
+  const dustMat = new THREE.ShaderMaterial({
+    uniforms: dustUniforms,
+    vertexShader: `
+      attribute float aSize;
+      attribute float aAlpha;
+      attribute float aSeed;
+      uniform float uPixelRatio;
+      uniform float uTime;
+      varying float vAlpha;
+      varying float vTwinkle;
+      void main() {
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vAlpha = aAlpha;
+        vTwinkle = 0.72 + 0.28 * sin(uTime * 1.5 + aSeed);
+        gl_PointSize = aSize * uPixelRatio * (260.0 / max(1.2, -mvPos.z));
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying float vAlpha;
+      varying float vTwinkle;
+      void main() {
+        float r = length(gl_PointCoord - 0.5) * 2.0;
+        if (r > 1.0) discard;
+        float disc = pow(max(1.0 - r, 0.0001), 2.2) * 0.75 + smoothstep(1.0, 0.35, r) * 0.25;
+        gl_FragColor = vec4(uColor, disc * vAlpha * vTwinkle * uOpacity);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const dust = new THREE.Points(dustGeo, dustMat);
   scene.add(dust);
 
   // ---------- state + render loop ----------
@@ -2926,6 +3232,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   let printSwapAt = 0;
   let disposed = false;
   const presses = new Map<number, number>();
+  const prevScrollPressed = new Uint8Array(7);
   let basePress: { index: number; start: number } | null = null;
   const boardTouched = new Set<number>();
   const parallax = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -3032,26 +3339,33 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     const sa = SHAFTS[i]!;
     const sb = SHAFTS[i + 1]!;
     shaftOpacity = lerp(sa.op, sb.op, frac);
-    shaftMat.opacity = shaftOpacity;
-    shaft2Mat.opacity = shaftOpacity * 0.45;
-    shaftMat.color.copy(tmpColorA.set(sa.color)).lerp(tmpColorB.set(sb.color), frac);
-    shaft2Mat.color.copy(shaftMat.color);
-    shaft.position.x = lerp(sa.x, sb.x, frac);
-    shaft.rotation.z = lerp(sa.rot, sb.rot, frac);
-    shaft2.position.x = shaft.position.x * 0.55;
-    shaft2.rotation.z = shaft.rotation.z;
+    shaftX = lerp(sa.x, sb.x, frac);
+    const shaftRot = lerp(sa.rot, sb.rot, frac);
+    beamColor.copy(tmpColorA.set(sa.color)).lerp(tmpColorB.set(sb.color), frac);
+    for (const bu of beamUniforms) {
+      bu.uColor.value.copy(beamColor);
+      bu.uOpacity.value = shaftOpacity;
+    }
+    beamGroup.position.x = shaftX;
+    beamGroup.rotation.z = shaftRot;
+    beamGroup.scale.x = shaftX < 0 ? 1 : -1;
+    // Back-wall Venetian gobo follows the active window side and light hue.
+    wallGobo.position.x = shaftX * 1.08;
+    wallGobo.rotation.z = shaftRot * 0.35;
+    wallGoboMat.color.copy(beamColor);
+    wallGoboMat.opacity = shaftOpacity * 0.72;
     // Window patch on the oak follows the same window: side,
     // tint and strength, fading as it crosses behind the mat
     // during a room change.
-    windowPatch.position.x = Math.sign(shaft.position.x || 1) * 5.6;
-    windowPatch.rotation.z = shaft.rotation.z * 0.55;
-    patchMat.color.copy(shaftMat.color);
-    patchMat.opacity = shaftOpacity * 0.62 * clamp(Math.abs(shaft.position.x) / 3.1);
+    windowPatch.position.x = Math.sign(shaftX || 1) * 5.6;
+    windowPatch.rotation.z = shaftRot * 0.55;
+    patchMat.color.copy(beamColor);
+    patchMat.opacity = shaftOpacity * 0.62 * clamp(Math.abs(shaftX) / 3.1);
     // Grounding shadow falls away from the window, and the rim
     // light sits opposite the key, so every room's light comes
     // from one believable direction.
-    floorShadow.position.x = 0.2 - Math.sign(shaft.position.x || 1) * 0.85;
-    backShadow.position.x = 0.2 - Math.sign(shaft.position.x || 1) * 0.5;
+    floorShadow.position.x = 0.2 - Math.sign(shaftX || 1) * 0.85;
+    backShadow.position.x = 0.2 - Math.sign(shaftX || 1) * 0.5;
     rim.position.x = -key.position.x * 0.62;
     return accent;
   };
@@ -3182,11 +3496,11 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       camLook.lerp(macroLook, macroW);
       // Shallow-depth feel without post-processing: the far room
       // hazes off while the caps stay crisp in the foreground.
-      fog.near = lerp(13, 8, macroW);
-      fog.far = lerp(30, 22, macroW);
+      fog.near = lerp(8.5, 5.8, macroW);
+      fog.far = lerp(25, 18.2, macroW);
     } else {
-      fog.near = 13;
-      fog.far = 30;
+      fog.near = 8.5;
+      fog.far = 25;
     }
     // Lateral tracking: between chapters the camera arcs sideways
     // (alternating direction each leg, counter-panning the look
@@ -3243,10 +3557,14 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     );
     camera.lookAt(camLook.x + parallax.x * 0.14, camLook.y - parallax.y * 0.08, camLook.z);
     camera.rotateZ(clamp(vel * -0.06, -0.03, 0.03));
-    // Glass streaks and spill track the camera angle.
-    screenStreakMat.opacity = 0.1 + clamp(Math.abs(camera.position.x) / 5, 0, 1) * 0.14;
+    // Glass streaks, anamorphic practical glints and spill track the camera angle.
+    const camGlintAmt = clamp(Math.abs(camera.position.x) / 5, 0, 1);
+    screenStreakMat.opacity = 0.1 + camGlintAmt * 0.14;
     glassStreakMat.opacity = 0.13 + clamp((camera.position.x + 3) / 7, 0, 1) * 0.16;
     glassStreak.position.z = clamp(camera.position.x * -0.09, -0.45, 0.45);
+    barGlintMat.opacity = 0.16 + camGlintAmt * 0.1;
+    ledGlintMat.opacity = (0.24 + (1 - camGlintAmt) * 0.14) * screenOn;
+    towerGlintMat.opacity = 0.14 + clamp((camera.position.x + 2) / 6, 0, 1) * 0.12;
 
     // Monitor chapter + power-on flicker during the boot crane.
     // A chapter change starts the screen-life window: typing,
@@ -3286,6 +3604,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     if (chapter !== chapterShown) {
       chapterShown = chapter;
       printSwapAt = now;
+      prevScrollPressed.fill(0);
       let bIndex = opts.chapterPhotoB[chapter] ?? 4;
       if (bIndex === 5 && !spotlight) bIndex = 1;
       setPrint(prints[0]!, opts.chapterPhoto[chapter] ?? 0);
@@ -3342,6 +3661,14 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       // d=-0.20, last finishing by d=+0.20, then the huge DOM
       // title has match-cut in underneath.
       const scrollPress = hero ? 0 : bump((progress - (center - 0.2 + i * pressStep)) / 0.1);
+      if (i < 6) {
+        if (scrollPress > 0.72 && prevScrollPressed[i] === 0) {
+          prevScrollPressed[i] = 1;
+          opts.onKeyPress?.(i, false);
+        } else if (scrollPress < 0.25) {
+          prevScrollPressed[i] = 0;
+        }
+      }
       const manualAt = presses.get(i);
       const manualPress = manualAt ? bump((now - manualAt) / 430) : 0;
       const introPress = hero && introT < 1 ? bump((introT - (0.3 + i * 0.06)) / 0.09) : 0;
@@ -3414,8 +3741,15 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     // Finale ENTER cap: joins the declined macro row beside ASTU
     // and presses last, inside the hold.
     const enterLift = smoother(clamp((progress - 3.48) / 0.34));
+    const enterScrollPress = bump((progress - 3.88) / 0.12);
+    if (enterScrollPress > 0.72 && prevScrollPressed[6] === 0) {
+      prevScrollPressed[6] = 1;
+      opts.onKeyPress?.(6, true);
+    } else if (enterScrollPress < 0.25) {
+      prevScrollPressed[6] = 0;
+    }
     const enterPress = Math.max(
-      bump((progress - 3.88) / 0.12),
+      enterScrollPress,
       presses.has(99) ? bump((now - (presses.get(99) ?? 0)) / 430) : 0,
     );
     enterCap.group.visible = enterLift > 0.01;
@@ -3485,11 +3819,13 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     );
     dust.rotation.y = Math.sin(now * 0.00007) * 0.05;
     // Dust brightness follows the shaft: strongest in the evening
-    // room, near invisible in the bright boardroom finale. The
+    // room, softly visible in the bright boardroom finale. The
     // cloud mirrors to the window side of the current room.
-    dust.scale.x = shaft.position.x < 0 ? 1 : -1;
-    (dust.material as THREE.PointsMaterial).opacity =
-      shaftOpacity * 2.6 * clamp((introT - 0.22) / 0.2) * (1 - macroW * 0.45);
+    dust.scale.x = shaftX < 0 ? 1 : -1;
+    dustUniforms.uColor.value.copy(beamColor);
+    dustUniforms.uOpacity.value = clamp(shaftOpacity * 2.8, 0.12, 0.68) * clamp((introT - 0.2) / 0.25);
+    dustUniforms.uTime.value = now * 0.001;
+    dustUniforms.uPixelRatio.value = renderer.getPixelRatio();
     // Mug steam rises and sways while frames render.
     steamSprites.forEach((sprite, i) => {
       const phase = (now * 0.00016 + i / 3) % 1;
@@ -3587,6 +3923,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     if (typeof hit.photo === "number") opts.onPhoto(hit.photo);
     else if (typeof hit.kw === "number") {
       presses.set(hit.kw, performance.now());
+      opts.onKeyPress?.(hit.kw, hit.kw === 99);
       requestRender(520);
     }
   };
@@ -3695,19 +4032,31 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("webglcontextlost", onContextLost);
       scene.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (mesh.isMesh) {
-          mesh.geometry.dispose();
-          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const renderable = o as THREE.Mesh | THREE.Points | THREE.Sprite;
+        if (
+          (o as THREE.Mesh).isMesh ||
+          (o as THREE.Points).isPoints ||
+          (o as THREE.Sprite).isSprite
+        ) {
+          renderable.geometry?.dispose();
+          const mats = Array.isArray(renderable.material)
+            ? renderable.material
+            : [renderable.material];
           mats.forEach((m) => {
             const stdMat = m as THREE.MeshStandardMaterial;
             stdMat.map?.dispose();
             stdMat.bumpMap?.dispose();
+            stdMat.roughnessMap?.dispose();
             stdMat.emissiveMap?.dispose();
             m.dispose();
           });
         }
       });
+      macroRoughTex.dispose();
+      wallAoTex.dispose();
+      exteriorWinTex.dispose();
+      wallGoboTex.dispose();
+      anamorphicTex.dispose();
       printTextures.forEach((t) => t.dispose());
       kwTexCache.forEach(({ tex, bumpTex }) => {
         tex.dispose();

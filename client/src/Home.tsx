@@ -8,6 +8,7 @@ import {
 } from "react";
 import { CHAPTER_PHOTO, CHAPTER_PHOTO_B, CLUB_PHOTOS, MATERIAL_TEXTURES, ROOM_PLATES } from "./photos";
 import type { SceneHandle } from "./scene";
+import { playChapterAtmosphere, playKeyThock } from "./sound";
 
 /** Deep cinematic studio base colours under the 3D scene while WebGL
  *  loads, matching the five lighting moods without flashing flat tan. */
@@ -437,6 +438,7 @@ export function Home({
     } catch {
       /* not supported */
     }
+    playKeyThock({ pitch: 0.94 + (letterIndex % 5) * 0.03, volume: 0.78 });
     sceneRef.current?.pressHero(letterIndex);
   }, []);
 
@@ -468,6 +470,8 @@ export function Home({
               setBootStarted(true);
             },
             onPhoto: (index) => setPhotoOpen(index),
+            onKeyPress: (idx, isEnter) =>
+              playKeyThock({ pitch: 0.94 + (idx % 5) * 0.03, accent: isEnter, volume: 0.72 }),
             onPaused: () => setSceneState("off"),
           });
           sceneRef.current = handle;
@@ -502,6 +506,7 @@ export function Home({
   const pickDivision = useCallback(
     (i: number) => {
       setActiveDivision(i);
+      playKeyThock({ pitch: 0.92 + (i % 6) * 0.025, volume: 0.65 });
       const title = divisions[i]?.title;
       if (title) sceneRef.current?.pressLetter(title.charAt(0));
     },
@@ -656,6 +661,9 @@ export function Home({
 
       const idx = pos < -0.45 ? -1 : Math.round(pos);
       if (idx !== lastActive) {
+        if (lastActive !== -2 && idx >= 0 && openingPlayed) {
+          playChapterAtmosphere(idx);
+        }
         lastActive = idx;
         setActive(idx);
       }
@@ -687,6 +695,7 @@ export function Home({
   }, []);
 
   const jumpTo = useCallback((i: number) => {
+    playKeyThock({ pitch: 0.95 + i * 0.025, accent: i === LAST, volume: 0.65 });
     const wrap = wrapRef.current;
     if (!wrap) return;
     const scroller = getScroller(wrap);

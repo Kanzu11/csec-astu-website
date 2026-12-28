@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import { Home } from "./Home";
+import { isSoundEnabled, playKeyThock, subscribeSound, toggleSound } from "./sound";
 import {
   Footer,
   getScroller,
@@ -63,7 +64,10 @@ export function App() {
     typeof window !== "undefined" ? viewFromPath(window.location.pathname) : "home",
   );
   const [menuOpen, setMenuOpen] = useState(false);
+  const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
   const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => subscribeSound(() => setSoundOn(isSoundEnabled())), []);
 
   const site = useQuery({
     queryKey: ["site"],
@@ -108,14 +112,24 @@ export function App() {
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.shiftKey && e.key.toLowerCase() === "a") {
+        playKeyThock({ pitch: 1.05, volume: 0.65 });
         go("admin");
         return;
       }
       const k = e.key.toLowerCase();
-      if (k === "p") go("partner");
-      else if (k === "e") go("events");
-      else if (k === "w") go("work");
-      else if (k === "h" || e.key === "Escape") go("home");
+      if (k === "p") {
+        playKeyThock({ accent: true, volume: 0.72 });
+        go("partner");
+      } else if (k === "e") {
+        playKeyThock({ volume: 0.62 });
+        go("events");
+      } else if (k === "w") {
+        playKeyThock({ volume: 0.62 });
+        go("work");
+      } else if (k === "h" || e.key === "Escape") {
+        playKeyThock({ pitch: 0.94, volume: 0.62 });
+        go("home");
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -169,7 +183,28 @@ export function App() {
             })}
             <button
               type="button"
-              onClick={() => go("partner")}
+              onClick={() => toggleSound()}
+              aria-pressed={soundOn}
+              aria-label={soundOn ? "Mute tactile audio" : "Enable tactile audio"}
+              className={`inline-flex min-h-0 items-center gap-2 rounded-full border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] transition-colors ${
+                soundOn
+                  ? "border-[var(--accent)] bg-[#05080d]/60 text-[var(--accent)]"
+                  : "border-[var(--border-strong)] bg-[#05080d]/45 text-[var(--dim)] hover:border-[var(--accent-dim)] hover:text-[var(--text)]"
+              }`}
+            >
+              <span aria-hidden="true" className="inline-flex h-3 items-end gap-[2px]">
+                <span className={`eq-bar ${soundOn ? "is-on" : ""}`} style={{ "--d": "0s" } as React.CSSProperties} />
+                <span className={`eq-bar ${soundOn ? "is-on" : ""}`} style={{ "--d": "0.18s" } as React.CSSProperties} />
+                <span className={`eq-bar ${soundOn ? "is-on" : ""}`} style={{ "--d": "0.34s" } as React.CSSProperties} />
+              </span>
+              <span>{soundOn ? "Sound on" : "Sound"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playKeyThock({ accent: true, volume: 0.75 });
+                go("partner");
+              }}
               className="keycap keycap-enter px-4 py-2.5 font-mono text-xs font-bold uppercase tracking-[0.16em]"
               data-legend="ENTER"
             >
@@ -177,29 +212,49 @@ export function App() {
             </button>
           </nav>
 
-          <button
-            type="button"
-            onClick={() => setMenuOpen((o) => !o)}
-            aria-expanded={menuOpen}
-            aria-label={menuOpen ? "Close menu" : "Open menu"}
-            className="flex h-11 w-11 flex-col items-center justify-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)]/80 lg:hidden"
-          >
-            <span
-              className={`block h-0.5 w-5 bg-[var(--text)] transition-transform duration-300 ${
-                menuOpen ? "translate-y-2 rotate-45" : ""
+          <div className="flex items-center gap-2 lg:hidden">
+            <button
+              type="button"
+              onClick={() => toggleSound()}
+              aria-pressed={soundOn}
+              aria-label={soundOn ? "Mute tactile audio" : "Enable tactile audio"}
+              className={`inline-flex h-11 min-h-0 items-center gap-1.5 rounded-full border px-3 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors ${
+                soundOn
+                  ? "border-[var(--accent)] bg-[#05080d]/65 text-[var(--accent)]"
+                  : "border-[var(--border-strong)] bg-[#05080d]/50 text-[var(--dim)]"
               }`}
-            />
-            <span
-              className={`block h-0.5 w-5 bg-[var(--text)] transition-opacity duration-300 ${
-                menuOpen ? "opacity-0" : ""
-              }`}
-            />
-            <span
-              className={`block h-0.5 w-5 bg-[var(--accent)] transition-transform duration-300 ${
-                menuOpen ? "-translate-y-2 -rotate-45" : ""
-              }`}
-            />
-          </button>
+            >
+              <span aria-hidden="true" className="inline-flex h-3 items-end gap-[2px]">
+                <span className={`eq-bar ${soundOn ? "is-on" : ""}`} style={{ "--d": "0s" } as React.CSSProperties} />
+                <span className={`eq-bar ${soundOn ? "is-on" : ""}`} style={{ "--d": "0.18s" } as React.CSSProperties} />
+                <span className={`eq-bar ${soundOn ? "is-on" : ""}`} style={{ "--d": "0.34s" } as React.CSSProperties} />
+              </span>
+              <span className="sr-only sm:not-sr-only">{soundOn ? "On" : "Sound"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((o) => !o)}
+              aria-expanded={menuOpen}
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              className="flex h-11 w-11 flex-col items-center justify-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)]/80"
+            >
+              <span
+                className={`block h-0.5 w-5 bg-[var(--text)] transition-transform duration-300 ${
+                  menuOpen ? "translate-y-2 rotate-45" : ""
+                }`}
+              />
+              <span
+                className={`block h-0.5 w-5 bg-[var(--text)] transition-opacity duration-300 ${
+                  menuOpen ? "opacity-0" : ""
+                }`}
+              />
+              <span
+                className={`block h-0.5 w-5 bg-[var(--accent)] transition-transform duration-300 ${
+                  menuOpen ? "-translate-y-2 -rotate-45" : ""
+                }`}
+              />
+            </button>
+          </div>
         </div>
 
         {menuOpen && (
