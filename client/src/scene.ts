@@ -1417,9 +1417,11 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   stitch.computeLineDistances();
   desk.add(stitch);
 
-  // Baked ambient occlusion pools under the hardware.
+  // Baked ambient occlusion pools + micro-contact lines under the hardware.
   const aoTex = canvasTexture(1024, 512, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
+    const px = (wx: number) => ((wx - 0.25) / 11 + 0.5) * w;
+    const py = (wz: number) => ((wz - 0.35) / 5.6 + 0.5) * h;
     const blob = (x: number, y: number, rx: number, ry: number, a: number) => {
       const g = ctx.createRadialGradient(x, y, 4, x, y, rx);
       g.addColorStop(0, `rgba(0,0,0,${a})`);
@@ -1443,6 +1445,30 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     blob(w * 0.7, h * 0.42, 72, 42, 0.42);
     blob(w * 0.835, h * 0.58, 52, 40, 0.4);
     blob(w * 0.185, h * 0.7, 92, 58, 0.34);
+
+    // Precision micro-contact shadows for small desk hardware.
+    // Coiled aviator cable & metal connector barrel.
+    ctx.strokeStyle = "rgba(0,0,0,0.44)";
+    ctx.lineCap = "round";
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(px(-1.72), py(-0.37));
+    ctx.lineTo(px(-0.82), py(-0.37));
+    ctx.stroke();
+    blob(px(-1.6), py(-0.37), 22, 8, 0.52);
+    // Ergonomic mouse front & rear PTFE skates.
+    blob(px(3.08), py(1.24), 24, 11, 0.52);
+    blob(px(3.08), py(1.72), 26, 12, 0.54);
+    // Ceramic mug base ring.
+    blob(px(3.88), py(0.58), 26, 22, 0.58);
+    // Notebook spine & pen barrel contact line.
+    blob(px(-3.02), py(1.32), 62, 68, 0.36);
+    ctx.strokeStyle = "rgba(0,0,0,0.38)";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(px(-2.48), py(1.34));
+    ctx.lineTo(px(-2.06), py(1.76));
+    ctx.stroke();
   });
   const ao = new THREE.Mesh(
     new THREE.PlaneGeometry(11, 5.6),
@@ -1485,6 +1511,49 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   screenSpill.position.set(-0.2, 0.068, 0.55);
   screenSpill.renderOrder = 2;
   scene.add(screenSpill);
+
+  // Asymmetric overhead ScreenBar warm task-light pool across the keyboard & woven mat.
+  const taskConeTex = canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(w * 0.18, h * 0.04);
+    ctx.lineTo(w * 0.82, h * 0.04);
+    ctx.lineTo(w * 0.98, h * 0.96);
+    ctx.lineTo(w * 0.02, h * 0.96);
+    ctx.closePath();
+    ctx.clip();
+    const across = ctx.createLinearGradient(0, 0, w, 0);
+    across.addColorStop(0, "rgba(255,240,212,0)");
+    across.addColorStop(0.24, "rgba(255,240,212,0.58)");
+    across.addColorStop(0.5, "rgba(255,244,222,0.92)");
+    across.addColorStop(0.76, "rgba(255,240,212,0.58)");
+    across.addColorStop(1, "rgba(255,240,212,0)");
+    ctx.fillStyle = across;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "destination-in";
+    const along = ctx.createLinearGradient(0, 0, 0, h);
+    along.addColorStop(0, "rgba(255,255,255,0)");
+    along.addColorStop(0.28, "rgba(255,255,255,0.85)");
+    along.addColorStop(0.72, "rgba(255,255,255,0.42)");
+    along.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = along;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  });
+  const taskLightMat = new THREE.MeshBasicMaterial({
+    map: taskConeTex,
+    color: "#fff0d4",
+    transparent: true,
+    opacity: 0.085,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const taskLightPool = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 2.35), taskLightMat);
+  taskLightPool.rotation.x = -Math.PI / 2;
+  taskLightPool.position.set(-0.12, 0.071, 1.18);
+  taskLightPool.renderOrder = 2;
+  scene.add(taskLightPool);
 
   // Volumetric Fresnel-faded Venetian sunbeams: three crossed shader
   // planes per window side that attenuate smoothly edge-on (no flat
@@ -2004,6 +2073,36 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
 
   // ---------- monitor ----------
   const photoImages: Array<HTMLImageElement | null> = opts.photos.map(() => null);
+  const defaultBounce = new THREE.Color("#b8ffd4");
+  const photoBounceColors: THREE.Color[] = opts.photos.map(() => defaultBounce.clone());
+  const sampleBounceColor = (img: HTMLImageElement): THREE.Color => {
+    try {
+      const c = document.createElement("canvas");
+      c.width = 16;
+      c.height = 9;
+      const g = c.getContext("2d");
+      if (!g) return defaultBounce.clone();
+      g.drawImage(img, 0, 0, 16, 9);
+      const d = g.getImageData(0, 0, 16, 9).data;
+      let r = 0;
+      let gr = 0;
+      let b = 0;
+      const pxCount = 16 * 9;
+      for (let k = 0; k < d.length; k += 4) {
+        r += d[k]!;
+        gr += d[k + 1]!;
+        b += d[k + 2]!;
+      }
+      const avg = new THREE.Color(r / (pxCount * 255), gr / (pxCount * 255), b / (pxCount * 255));
+      avg.lerp(defaultBounce, 0.5);
+      // Luminance clamp so dark photos never kill monitor bounce light.
+      const lum = avg.r * 0.2126 + avg.g * 0.7152 + avg.b * 0.0722;
+      if (lum < 0.45) avg.lerp(new THREE.Color("#e8fff0"), (0.45 - lum) * 0.85);
+      return avg;
+    } catch {
+      return defaultBounce.clone();
+    }
+  };
   const screenCanvas = document.createElement("canvas");
   screenCanvas.width = 768;
   screenCanvas.height = 432;
@@ -2161,6 +2260,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     img.decoding = "async";
     img.onload = () => {
       photoImages[i] = img;
+      photoBounceColors[i] = sampleBounceColor(img);
       if (i === 1) {
         const tex = new THREE.Texture(img);
         tex.colorSpace = THREE.SRGBColorSpace;
@@ -2272,6 +2372,21 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   barDiffuser.rotation.x = Math.PI / 2;
   barDiffuser.position.set(0, -0.052, 0.02);
   lightBar.add(barDiffuser);
+  const barVeil = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.4, 0.42),
+    new THREE.MeshBasicMaterial({
+      map: taskConeTex,
+      color: "#fff0d4",
+      transparent: true,
+      opacity: 0.07,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    }),
+  );
+  barVeil.position.set(0, -0.24, 0.05);
+  barVeil.renderOrder = 6;
+  lightBar.add(barVeil);
   monitor.add(lightBar);
   // Subtle horizontal anamorphic lens glint texture for bright practical lights.
   const anamorphicTex = canvasTexture(256, 32, (ctx, w, h) => {
@@ -3042,14 +3157,27 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       metalness: 0,
       bumpMap: initial.bumpTex,
       bumpScale: 0.055,
-      clearcoat: 0.16,
-      clearcoatRoughness: 0.62,
-      sheen: 0.24,
-      sheenRoughness: 0.72,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.46,
+      sheen: 0.34,
+      sheenRoughness: 0.56,
       sheenColor: new THREE.Color("#dfe8e2"),
       specularIntensity: 0.62,
       envMapIntensity: 1.08,
     });
+    // Version-proof grazing-angle studio Fresnel rim computed in vertex shader.
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = `varying float vRim;\n${shader.vertexShader.replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>
+         vRim = pow(max(1.0 - abs(dot(normalize(normalMatrix * normal), normalize(-mvPosition.xyz))), 0.0001), 2.8);`,
+      )}`;
+      shader.fragmentShader = `varying float vRim;\n${shader.fragmentShader.replace(
+        "#include <tonemapping_fragment>",
+        `gl_FragColor.rgb += vec3(0.86, 0.94, 0.90) * (vRim * 0.065);
+         #include <tonemapping_fragment>`,
+      )}`;
+    };
     const mesh = new THREE.Mesh(kwShellGeo, mat);
     mesh.castShadow = false;
     mesh.receiveShadow = true;
@@ -3350,6 +3478,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     winGlowRightMat.opacity = winRight;
     wallBiasLight.intensity = lerp(2.2, 3.8, clamp((accent - 0.48) / 0.65));
     wallBiasMat.opacity = lerp(0.14, 0.28, clamp((accent - 0.48) / 0.65));
+    taskLightMat.opacity = 0.065 + accent * 0.045;
     // Light shaft follows the room: window side, tilt, tint and
     // strength, crossfading with the key light so the shaft and
     // the shadows always come from the same window. Chapter
@@ -3625,6 +3754,9 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       drawScreen(now);
     }
     const transitionFlash = bump(clamp((Math.abs(progress - center) - 0.3) / 0.2));
+    const targetBounce = photoBounceColors[opts.chapterPhoto[chapter] ?? 0] ?? defaultBounce;
+    screenGlow.color.lerp(targetBounce, 0.08);
+    spillMat.color.lerp(targetBounce, 0.08);
     screenGlow.intensity = 3.8 * screenOn + transitionFlash * 2.2 + accent * 0.7;
     spillMat.opacity = 0.1 * screenOn + transitionFlash * 0.07;
 
@@ -4197,6 +4329,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
         }
       });
       macroRoughTex.dispose();
+      taskConeTex.dispose();
       wallAoTex.dispose();
       exteriorWinTex.dispose();
       wallGoboTex.dispose();
