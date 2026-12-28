@@ -5,8 +5,6 @@ import { Home } from "./Home";
 import {
   Footer,
   getScroller,
-  getScrollEventTarget,
-  getScrollTop,
   scrollToTop,
   Wordmark,
   type View,
@@ -64,7 +62,6 @@ export function App() {
   const [view, setView] = useState<View>(() =>
     typeof window !== "undefined" ? viewFromPath(window.location.pathname) : "home",
   );
-  const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -124,31 +121,15 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [go]);
 
-  useEffect(() => {
-    const scroller = getScroller(rootRef.current);
-    const target = getScrollEventTarget(scroller);
-    let last = getScrollTop(scroller) > 40;
-    setScrolled(last);
-    const onScroll = () => {
-      const next = getScrollTop(scroller) > 40;
-      if (next !== last) {
-        last = next;
-        setScrolled(next);
-      }
-    };
-    target.addEventListener("scroll", onScroll, { passive: true });
-    return () => target.removeEventListener("scroll", onScroll);
-  }, [view]);
-
   return (
     <div ref={rootRef} className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <header
         className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${
           menuOpen
             ? "border-b border-[var(--border)] bg-[#05080d]/98"
-            : scrolled || view !== "home"
+            : view !== "home"
               ? "border-b border-[var(--border)] bg-[#05080d]/92"
-              : "bg-gradient-to-b from-[#05080d]/70 to-transparent"
+              : "bg-transparent [text-shadow:0_1px_12px_rgba(0,0,0,0.75)]"
         }`}
       >
         <div className="flex items-center justify-between gap-4 px-5 py-3.5 pt-safe sm:px-10 lg:px-16">

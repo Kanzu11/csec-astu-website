@@ -560,7 +560,7 @@ export function Home({
       if (Number.isNaN(pos) || reduced) {
         pos = targetPos;
       } else {
-        const k = 1 - Math.exp(-dt / 18);
+        const k = 1 - Math.exp(-dt / 32);
         pos += (targetPos - pos) * k;
         if (Math.abs(targetPos - pos) < 0.00025) pos = targetPos;
       }
@@ -742,7 +742,7 @@ const chapterCls =
           stage, one chapter at a time, keyword keycaps pressing in
           sequence. Layers: photographic room plate, desk canvas,
           one static scrim, one chapter, hero. */}
-      <div ref={wrapRef} className="relative" style={{ height: "620dvh" }}>
+      <div ref={wrapRef} className="relative" style={{ height: "1050dvh" }}>
         <div
           className="sticky top-0 h-[100dvh] overflow-hidden transition-colors duration-1000"
           style={{
