@@ -80,6 +80,7 @@ export interface SceneHandle {
   setVisible: (visible: boolean) => void;
   pressHero: (letterIndex: number) => void;
   pressLetter: (letter: string) => void;
+  typeKey: (key: string) => "work" | "events" | "partner" | "admin" | null;
   setSpotlight: (visible: boolean) => void;
   skipIntro: () => void;
   dispose: () => void;
@@ -1810,6 +1811,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   const capHome = new Map<string, THREE.Vector3>();
   const capIndexByLetter = new Map<string, number>();
   const capRowByLetter = new Map<string, number>();
+  const boardKeyIndex = new Map<string, number>();
   const baseCapY = 0.2;
   // A constant wide channel around every cap: the same absolute
   // gap beside a 1u cap, ENTER and the spacebar, the way a real
@@ -1844,6 +1846,19 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       );
       capIndexByLetter.set(k.def.label, i);
       capRowByLetter.set(k.def.label, k.row);
+    }
+    const upper = k.def.label.toUpperCase();
+    if (upper === "CSEC") {
+      boardKeyIndex.set(" ", i);
+      boardKeyIndex.set("SPACE", i);
+    } else if (upper === "⌫") {
+      boardKeyIndex.set("BACKSPACE", i);
+    } else if (upper === "ESC") {
+      boardKeyIndex.set("ESCAPE", i);
+    } else if (upper === "ENTER" || upper === "TAB" || upper === "SHIFT" || upper === "CAPS") {
+      if (!boardKeyIndex.has(upper)) boardKeyIndex.set(upper, i);
+    } else if (k.def.label.length === 1 && !boardKeyIndex.has(upper)) {
+      boardKeyIndex.set(upper, i);
     }
   });
   const enterBoardIndex = flatKeys.findIndex((k) => k.def.label === "ENTER");
@@ -2006,6 +2021,9 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   let prevScreenChapter = 0;
   let screenChangedAt = -10000;
   let lastScreenKey = "";
+  let liveCmd = "";
+  let liveOutput: Array<[string, string]> | null = null;
+  let liveActiveUntil = 0;
 
   const drawScreen = (nowMs = performance.now()) => {
     const ctx = screenCtx;
@@ -2076,21 +2094,23 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     ctx.fillStyle = "#3dff7a";
     ctx.fillText("140+ active · main", w - 28, 34);
     ctx.textAlign = "left";
-    // Terminal: the command types in after a chapter change, the
-    // block cursor blinks while it types and twice after, then
-    // rests solid so the settled screen is perfectly still.
+    // Terminal: live typed command overrides chapter prompt until
+    // cleared or the chapter changes; otherwise types the chapter
+    // command after a transition, then rests solid.
+    const isLive = liveCmd.length > 0 || liveOutput !== null;
     const sinceChange = nowMs - screenChangedAt;
     const typed = Math.min(ch.cmd.length, Math.floor(sinceChange / 58));
-    const cmdShown = sinceChange > 4000 ? ch.cmd : ch.cmd.slice(0, typed);
+    const cmdShown = isLive ? liveCmd : sinceChange > 4000 ? ch.cmd : ch.cmd.slice(0, typed);
     ctx.fillStyle = "#3dff7a";
     ctx.font = "700 34px 'JetBrains Mono', monospace";
     ctx.fillText(`$ ${cmdShown}`, 238, 122);
     const cursorOn =
-      sinceChange > 1500 || Math.floor(sinceChange / 460) % 2 === 0;
+      isLive || sinceChange > 1500 || Math.floor(sinceChange / 460) % 2 === 0;
     if (cursorOn) {
       ctx.fillRect(248 + ctx.measureText(`$ ${cmdShown}`).width, 94, 17, 34);
     }
-    ch.rows.forEach(([label, value], i) => {
+    const activeRows = liveOutput ?? ch.rows;
+    activeRows.forEach(([label, value], i) => {
       const y = 196 + i * 72;
       ctx.fillStyle = "rgba(238,246,238,0.94)";
       ctx.font = "500 29px 'JetBrains Mono', monospace";
@@ -3233,7 +3253,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   let disposed = false;
   const presses = new Map<number, number>();
   const prevScrollPressed = new Uint8Array(7);
-  let basePress: { index: number; start: number } | null = null;
+  const boardPresses = new Map<number, number>();
   const boardTouched = new Set<number>();
   const parallax = { x: 0, y: 0, tx: 0, ty: 0 };
   const camPos = new THREE.Vector3();
@@ -3575,6 +3595,14 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       prevScreenChapter = screenChapter;
       screenChapter = chapter;
       screenChangedAt = now;
+      liveCmd = "";
+      liveOutput = null;
+      liveActiveUntil = 0;
+    }
+    if (liveActiveUntil > 0 && now > liveActiveUntil && liveCmd.length === 0 && liveOutput !== null) {
+      liveOutput = null;
+      liveActiveUntil = 0;
+      lastScreenKey = "";
     }
     const bootFlicker = introT > 0.14 && introT < 0.28 ? (Math.sin(now * 0.09) > -0.2 ? 1 : 0.25) : 1;
     const sinceScreenChange = now - screenChangedAt;
@@ -3590,7 +3618,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     const cursorNow =
       sinceScreenChange > 1500 || Math.floor(sinceScreenChange / 460) % 2 === 0 ? 1 : 0;
     const fadeBucket = Math.min(6, Math.floor(sinceScreenChange / 110));
-    const screenKey = `${screenChapter}|${typedNow}|${cursorNow}|${fadeBucket}|${nextOn.toFixed(2)}`;
+    const screenKey = `${screenChapter}|${typedNow}|${cursorNow}|${fadeBucket}|${nextOn.toFixed(2)}|${liveCmd}|${liveOutput ? 1 : 0}`;
     if (screenKey !== lastScreenKey) {
       lastScreenKey = screenKey;
       screenOn = nextOn;
@@ -3786,14 +3814,19 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     enterCap.underglowMat.opacity = (0.12 + enterPress * 0.3) * enterLift;
     enterCap.group.userData.kwIndex = 99;
 
-    // Base-cap press from division rows, folded into the same
-    // per-frame board modifications as socket withdrawals and
-    // seated hero presses. Yesterday's touched caps reset first,
-    // so every cap returns to its seat unless modified now.
-    if (basePress) {
-      const t = (now - basePress.start) / 430;
-      if (t >= 1) basePress = null;
-      else addBoardMod(basePress.index, bump(t) * 0.07, 1);
+    // Live physical typing presses folded into the same per-frame
+    // board modifications as socket withdrawals and seated hero presses.
+    if (boardPresses.size > 0) {
+      boardPresses.forEach((startedAt, index) => {
+        const t = (now - startedAt) / 380;
+        if (t >= 1) {
+          boardPresses.delete(index);
+        } else {
+          const p = bump(t);
+          addBoardMod(index, p * 0.072, 1);
+          pressAvg = Math.min(1, pressAvg + p * 0.22);
+        }
+      });
     }
     if (boardTouched.size > 0 || boardMods.size > 0) {
       boardTouched.forEach((index) => setCapMatrix(index));
@@ -3804,6 +3837,12 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       });
       caps.instanceMatrix.needsUpdate = true;
     }
+
+    // 1:1 mouse scroll wheel spin synced to scroll progress, plus subtle desk micro-glide.
+    wheel.rotation.x = progress * -5.4;
+    mouse.position.x = 3.08 + parallax.x * 0.07;
+    mouse.position.z = 1.48 + parallax.y * 0.05;
+    mouse.rotation.y = -0.3 - parallax.x * 0.04;
 
     // Fans, dust, wheel: alive while frames render, asleep after.
     const spin = Math.min(dt, 50) * 0.011 * (0.35 + introT * 0.65);
@@ -4013,9 +4052,114 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
         presses.set(idx, performance.now());
       } else {
         const capIndex = capIndexByLetter.get(letter.toUpperCase());
-        if (capIndex !== undefined) basePress = { index: capIndex, start: performance.now() };
+        if (capIndex !== undefined) boardPresses.set(capIndex, performance.now());
       }
       requestRender(520);
+    },
+    typeKey(rawKey: string) {
+      if (disposed) return null;
+      const now = performance.now();
+      const upper = rawKey.toUpperCase();
+      const boardIdx = boardKeyIndex.get(upper) ?? (rawKey === " " ? boardKeyIndex.get("SPACE") : undefined);
+      if (boardIdx !== undefined) boardPresses.set(boardIdx, now);
+
+      // If this letter matches an actively lifted macro keyword cap, press it too.
+      const chapter = clamp(Math.round(progress), 0, 4);
+      const word = progress < -0.45 ? "CSEC" : (WORDS[chapter] ?? "CSEC");
+      const lift = progress < -0.45 ? 0 : smoother(clamp(1 - (Math.abs(progress - chapter) - 0.18) / 0.34));
+      if (lift > 0.2 && rawKey.length === 1) {
+        const kwIdx = word.indexOf(upper);
+        if (kwIdx >= 0) presses.set(kwIdx, now);
+      }
+      if (rawKey === "Enter" && lift > 0.2 && chapter === 4) {
+        presses.set(99, now);
+      }
+
+      let route: "work" | "events" | "partner" | "admin" | null = null;
+      if (rawKey === "Escape") {
+        liveCmd = "";
+        liveOutput = null;
+        liveActiveUntil = 0;
+        lastScreenKey = "";
+        drawScreen(now);
+      } else if (rawKey === "Backspace") {
+        liveCmd = liveCmd.slice(0, -1);
+        liveOutput = null;
+        liveActiveUntil = liveCmd.length > 0 ? now + 12000 : 0;
+        lastScreenKey = "";
+        drawScreen(now);
+      } else if (rawKey === "Enter") {
+        const cmd = liveCmd.trim().toLowerCase();
+        if (cmd.length > 0) {
+          if (cmd === "help") {
+            liveOutput = [
+              ["commands", "whoami · icpc · portal"],
+              ["navigate", "work · events · partner"],
+              ["reset", "clear or ESC"],
+            ];
+            liveCmd = "";
+            liveActiveUntil = now + 12000;
+          } else if (cmd === "whoami" || cmd === "csec") {
+            liveOutput = [
+              ["club", "CSEC ASTU (est. 2015)"],
+              ["active", "140+ engineers"],
+              ["campus", "Adama, Ethiopia"],
+            ];
+            liveCmd = "";
+            liveActiveUntil = now + 12000;
+          } else if (cmd === "icpc" || cmd === "etcpc") {
+            liveOutput = [
+              ["world finals", "Team Andalus (Dhaka)"],
+              ["host", "11th ETCPC at ASTU"],
+              ["ctf", "3rd · 400,000 ETB"],
+            ];
+            liveCmd = "";
+            liveActiveUntil = now + 12000;
+          } else if (cmd === "portal" || cmd === "build") {
+            liveOutput = [
+              ["shipped", "colleges.astu.edu.et"],
+              ["tracks", "5 divisions + Web3"],
+              ["status", "LIVE IN PROD"],
+            ];
+            liveCmd = "";
+            liveActiveUntil = now + 12000;
+          } else if (cmd === "clear") {
+            liveCmd = "";
+            liveOutput = null;
+            liveActiveUntil = 0;
+          } else if (cmd === "work" || cmd === "events" || cmd === "partner" || cmd === "admin") {
+            liveCmd = "";
+            liveOutput = null;
+            liveActiveUntil = 0;
+            route = cmd;
+          } else if (cmd === "join") {
+            liveCmd = "";
+            liveOutput = null;
+            liveActiveUntil = 0;
+            route = "partner";
+          } else {
+            liveOutput = [
+              ["exec", cmd],
+              ["hint", "try: help · icpc · portal"],
+              ["nav", "work · events · partner"],
+            ];
+            liveCmd = "";
+            liveActiveUntil = now + 12000;
+          }
+          lastScreenKey = "";
+          drawScreen(now);
+        }
+      } else if (rawKey.length === 1 && /^[a-zA-Z0-9 \-./_]$/.test(rawKey)) {
+        if (liveCmd.length < 22) {
+          liveCmd += rawKey.toLowerCase();
+          liveOutput = null;
+          liveActiveUntil = now + 12000;
+          lastScreenKey = "";
+          drawScreen(now);
+        }
+      }
+      requestRender(460);
+      return route;
     },
     setSpotlight(visible: boolean) {
       spotlight = visible;

@@ -371,6 +371,7 @@ export function Home({
   const fgRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<SceneHandle | null>(null);
   const progressRef = useRef(-1);
+  const typedCmdRef = useRef(0);
   const [sceneState, setSceneState] = useState<"loading" | "on" | "off">("loading");
   const [active, setActive] = useState(-1);
   const [booting, setBooting] = useState(
@@ -710,25 +711,62 @@ export function Home({
 
   const diveIn = useCallback(() => jumpTo(0), [jumpTo]);
 
-  // Arrow keys travel chapters; Enter on the finale opens Partner.
+  // Arrow keys travel chapters; typing depresses keys on the live 3D board
+  // and types straight into the 3D monitor terminal.
   useEffect(() => {
-    if (!activeView) return;
+    if (!activeView || photoOpen !== null) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+      if (
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.tagName === "SELECT" ||
+          t.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "ArrowDown" || e.key === "ArrowRight") {
         e.preventDefault();
         jumpTo(Math.min(LAST, Math.max(0, active + 1)));
-      } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+        return;
+      }
+      if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
         e.preventDefault();
         jumpTo(Math.max(0, active - 1));
-      } else if (e.key === "Enter" && active === LAST) {
-        go("partner");
+        return;
+      }
+      if (e.key === "Backspace" && e.target === document.body) {
+        e.preventDefault();
+      }
+      if (e.key === " " && e.target === document.body) {
+        return;
+      }
+      const isEnter = e.key === "Enter";
+      const isPrintable = e.key.length === 1 && /^[a-zA-Z0-9 \-./_]$/.test(e.key);
+      if (isPrintable || isEnter || e.key === "Backspace" || e.key === "Escape") {
+        const hadTyped = typedCmdRef.current > 0;
+        if (isPrintable) typedCmdRef.current += 1;
+        else if (e.key === "Backspace") typedCmdRef.current = Math.max(0, typedCmdRef.current - 1);
+        else typedCmdRef.current = 0;
+
+        const route = sceneRef.current?.typeKey(e.key) ?? null;
+        playKeyThock({
+          pitch: isEnter ? 0.92 : 0.94 + (e.key.charCodeAt(0) % 7) * 0.025,
+          accent: isEnter,
+          volume: isEnter ? 0.78 : 0.62,
+        });
+        if (route) {
+          go(route);
+        } else if (isEnter && !hadTyped && active === LAST) {
+          go("partner");
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeView, active, go, jumpTo]);
+  }, [activeView, active, photoOpen, go, jumpTo]);
 const chapterCls =
     "absolute inset-0 z-10 flex flex-col justify-end px-5 pb-16 pt-20 pointer-events-none [&_button]:pointer-events-auto [&_a]:pointer-events-auto sm:px-10 sm:pb-14 lg:px-16";
   // Every chapter starts hidden; the scroll timeline reveals

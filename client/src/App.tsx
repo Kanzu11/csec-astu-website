@@ -97,7 +97,11 @@ export function App() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  // Keyboard shortcuts: P partner · E events · W work · H/Esc home · Shift+A admin.
+  // Keyboard shortcuts:
+  // - Shift+A opens Officer Admin everywhere.
+  // - On Home, bare letter keys type live on the 3D mechanical keyboard;
+  //   use Shift+P / Shift+E / Shift+W / Shift+H to jump pages directly.
+  // - On subpages, bare P / E / W / H / Esc navigate instantly.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -111,12 +115,29 @@ export function App() {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.shiftKey && e.key.toLowerCase() === "a") {
+      const k = e.key.toLowerCase();
+      if (e.shiftKey && k === "a") {
         playKeyThock({ pitch: 1.05, volume: 0.65 });
         go("admin");
         return;
       }
-      const k = e.key.toLowerCase();
+      if (view === "home") {
+        if (!e.shiftKey) return;
+        if (k === "p") {
+          playKeyThock({ accent: true, volume: 0.72 });
+          go("partner");
+        } else if (k === "e") {
+          playKeyThock({ volume: 0.62 });
+          go("events");
+        } else if (k === "w") {
+          playKeyThock({ volume: 0.62 });
+          go("work");
+        } else if (k === "h") {
+          playKeyThock({ pitch: 0.94, volume: 0.62 });
+          go("home");
+        }
+        return;
+      }
       if (k === "p") {
         playKeyThock({ accent: true, volume: 0.72 });
         go("partner");
@@ -133,7 +154,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go]);
+  }, [go, view]);
 
   return (
     <div ref={rootRef} className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
