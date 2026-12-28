@@ -560,27 +560,29 @@ export function Home({
       if (Number.isNaN(pos) || reduced) {
         pos = targetPos;
       } else {
-        const k = 1 - Math.exp(-dt / 32);
+        const k = 1 - Math.exp(-dt / 85);
         pos += (targetPos - pos) * k;
-        if (Math.abs(targetPos - pos) < 0.00025) pos = targetPos;
+        if (Math.abs(targetPos - pos) < 0.00012) pos = targetPos;
       }
       const vel = targetPos - pos;
       // One unified master timeline: the exact same pos drives DOM
       // chapters, letterbox bars, vignette, and the 3D camera/caps
-      // on the same animation tick with zero swimming.
+      // synchronously inside this single rAF tick (zero 1-frame lag).
       progressRef.current = pos;
       sceneRef.current?.setProgress(pos, vel);
 
       // Hero overlay lifts away as the story dives in.
       if (heroRef.current) {
         const heroAmt = clamp01(1 - (pos + 1) / 0.55);
-        const key = `${Math.round(heroAmt * 100)}|${pos < -0.72 ? 1 : 0}`;
+        const op = heroAmt.toFixed(3);
+        const ty = (-(1 - heroAmt) * 64).toFixed(2);
+        const key = `${op}|${ty}|${pos < -0.72 ? 1 : 0}`;
         if (key !== heroCache) {
           heroCache = key;
-          heroRef.current.style.opacity = String(Math.round(heroAmt * 100) / 100);
-          heroRef.current.style.transform = `translateY(${Math.round(-(1 - heroAmt) * 128) / 2}px)`;
+          heroRef.current.style.opacity = op;
+          heroRef.current.style.transform = `translate3d(0, ${ty}px, 0)`;
           heroRef.current.style.pointerEvents = pos < -0.72 ? "auto" : "none";
-          heroRef.current.style.visibility = heroAmt <= 0.01 ? "hidden" : "visible";
+          heroRef.current.style.visibility = heroAmt <= 0.005 ? "hidden" : "visible";
         }
       }
 
@@ -598,26 +600,27 @@ export function Home({
           return;
         }
         // One chapter's text at a time: fully out by |d| = 0.34.
-        const opacity = Math.round(clamp01(1 - Math.max(0, ad - 0.2) / 0.14) * 50) / 50;
-        const ty = Math.round(-d * 144) / 2;
+        const opVal = clamp01(1 - Math.max(0, ad - 0.2) / 0.14);
+        const opacity = opVal.toFixed(3);
+        const ty = (-d * 72).toFixed(2);
         // Match cut: title letters rise as the macro caps press
         // (press runs d=-0.20 to +0.20), completing under the hold.
-        const enter = Math.round(clamp01((pos - (i - 0.3)) / 0.42) * 200) / 200;
+        const enter = clamp01((pos - (i - 0.3)) / 0.42).toFixed(4);
         const key = `${opacity}|${ty}|${enter}`;
         if (chapterCache[i] === key) return;
         chapterCache[i] = key;
-        el.style.visibility = opacity <= 0.01 ? "hidden" : "visible";
-        el.style.opacity = String(opacity);
-        el.style.transform = `translateY(${ty}px)`;
+        el.style.visibility = opVal <= 0.005 ? "hidden" : "visible";
+        el.style.opacity = opacity;
+        el.style.transform = `translate3d(0, ${ty}px, 0)`;
         el.style.pointerEvents = "none";
-        el.style.setProperty("--enter", String(enter));
+        el.style.setProperty("--enter", enter);
       });
 
       // Cinematic frame on the same timeline: letterbox bars ease
       // in while travelling between chapters (when no text is on
       // screen) and retract for the macro hold, and a rack-focus
       // vignette deepens as the camera dives to the keys.
-      // Transform and opacity only, quantized and cached.
+      // Transform and opacity only, subpixel-smooth.
       const frac = pos - Math.floor(pos);
       const barAmt =
         pos < -0.5 ? 0 : smoother01(1 - Math.abs(frac - 0.5) / 0.17);
@@ -629,25 +632,25 @@ export function Home({
               smoother01((dCenter + 0.52) / 0.34),
               1 - smoother01((dCenter - 0.2) / 0.32),
             );
-      const cineKey = `${Math.round(barAmt * 40)}|${Math.round(macroAmt * 40)}`;
+      const cineKey = `${barAmt.toFixed(3)}|${macroAmt.toFixed(3)}|${frac.toFixed(3)}`;
       if (cineKey !== cineCache) {
         cineCache = cineKey;
         if (barTopRef.current) {
-          barTopRef.current.style.transform = `translateY(${(-100 + barAmt * 100).toFixed(1)}%)`;
+          barTopRef.current.style.transform = `translate3d(0, ${(-100 + barAmt * 100).toFixed(2)}%, 0)`;
         }
         if (barBotRef.current) {
-          barBotRef.current.style.transform = `translateY(${(100 - barAmt * 100).toFixed(1)}%)`;
+          barBotRef.current.style.transform = `translate3d(0, ${(100 - barAmt * 100).toFixed(2)}%, 0)`;
         }
         if (focusRef.current) {
-          focusRef.current.style.opacity = String(Math.round(macroAmt * 55) / 100);
+          focusRef.current.style.opacity = (macroAmt * 0.55).toFixed(3);
         }
         // Foreground depth: soft out-of-focus shapes at the frame
         // edges slide in while travelling between chapters, so the
         // camera feels like it passes real objects, then clear for
         // the macro hold. Opacity and transform only.
         if (fgRef.current) {
-          fgRef.current.style.opacity = String(Math.round(barAmt * 88) / 100);
-          fgRef.current.style.transform = `scale(${1.06 - barAmt * 0.06}) translateX(${Math.round((frac - 0.5) * -26)}px)`;
+          fgRef.current.style.opacity = (barAmt * 0.88).toFixed(3);
+          fgRef.current.style.transform = `scale(${(1.06 - barAmt * 0.06).toFixed(4)}) translate3d(${((frac - 0.5) * -26).toFixed(2)}px, 0, 0)`;
         }
       }
 
@@ -657,7 +660,7 @@ export function Home({
         setActive(idx);
       }
 
-      if (Math.abs(targetPos - pos) >= 0.00025) {
+      if (Math.abs(targetPos - pos) >= 0.00012) {
         raf = requestAnimationFrame(applyFrame);
       } else {
         lastTime = 0;

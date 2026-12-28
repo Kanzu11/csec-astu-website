@@ -3628,7 +3628,23 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     setProgress(pos: number, vel = 0) {
       progress = clamp(pos, -1, 4);
       targetProgress = clamp(pos + vel, -1, 4);
-      requestRender(32);
+      if (disposed || !visible) return;
+      const now = performance.now();
+      const dt = lastFrameAt ? Math.min(50, now - lastFrameAt) : 16;
+      lastFrameAt = now;
+      try {
+        update(now, dt);
+        if (!readySent) {
+          readySent = true;
+          opts.onReady();
+        }
+      } catch {
+        opts.onPaused();
+      }
+      // Keep background rAF alive only when monitor typing/crossfade needs follow-up frames.
+      if (now - screenChangedAt < 1700) {
+        requestRender(120);
+      }
     },
     setVisible(nextVisible: boolean) {
       if (visible === nextVisible) return;
