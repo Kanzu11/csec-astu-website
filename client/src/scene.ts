@@ -75,9 +75,12 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
+export type SceneRoute = "home" | "work" | "events" | "partner" | "admin";
+
 export interface SceneHandle {
   setProgress: (pos: number, vel?: number) => void;
   setVisible: (visible: boolean) => void;
+  setRoutePose: (route: SceneRoute) => void;
   pressHero: (letterIndex: number) => void;
   pressLetter: (letter: string) => void;
   typeKey: (key: string) => "work" | "events" | "partner" | "admin" | null;
@@ -3391,6 +3394,24 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   const introLook = new THREE.Vector3(-0.55, 0.45, 1.35);
   const macroPos = new THREE.Vector3();
   const macroLook = new THREE.Vector3();
+  const ROUTE_POSES: Record<"work" | "events" | "partner", { pos: [number, number, number]; look: [number, number, number]; fovDelta: number }> = {
+    work: { pos: [-0.95, 2.36, 3.85], look: [-0.18, 2.12, -1.45], fovDelta: -2.5 },
+    events: { pos: [-2.05, 1.88, 3.65], look: [-1.25, 0.58, -0.52], fovDelta: -1.8 },
+    partner: { pos: [1.58, 1.48, 3.65], look: [0.82, 0.34, 1.08], fovDelta: -3.0 },
+  };
+  let currentRoute: SceneRoute = "home";
+  let lastSubRoute: "work" | "events" | "partner" = "work";
+  let routeBlend = 0;
+  const routeFromPos = new THREE.Vector3();
+  const routeFromLook = new THREE.Vector3();
+  const routeToPos = new THREE.Vector3();
+  const routeToLook = new THREE.Vector3();
+  const routeGoalPos = new THREE.Vector3();
+  const routeGoalLook = new THREE.Vector3();
+  let routeCrossStart = -10000;
+  let routeFromFov = 0;
+  let routeToFov = 0;
+  let routeGoalFov = 0;
   const tmpColorA = new THREE.Color();
   const tmpColorB = new THREE.Color();
 
@@ -3670,8 +3691,28 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     // scroll velocity adds a small FOV kick plus camera roll that
     // settle out as the damped timeline arrives. Anticipation and
     // settle, no extra render cost.
+    // Route pose dolly for spatial continuity across /work, /events and /partner.
+    const routeTarget = currentRoute === "work" || currentRoute === "events" || currentRoute === "partner" ? 1 : 0;
+    const blendStep = clamp(dt / 220, 0.04, 0.25);
+    routeBlend = lerp(routeBlend, routeTarget, blendStep);
+    if (Math.abs(routeBlend - routeTarget) < 0.002) routeBlend = routeTarget;
+
     const vel = targetProgress - progress;
-    const nextFov = baseFov - macroW * 2.4 + clamp(Math.abs(vel) * 5, 0, 2.2);
+    let nextFov = baseFov - macroW * 2.4 + clamp(Math.abs(vel) * 5, 0, 2.2);
+
+    if (routeBlend > 0.001) {
+      const ct = smoother(clamp((now - routeCrossStart) / 560));
+      routeGoalPos.lerpVectors(routeFromPos, routeToPos, ct);
+      routeGoalLook.lerpVectors(routeFromLook, routeToLook, ct);
+      routeGoalFov = lerp(routeFromFov, routeToFov, ct);
+      const rb = smoother(routeBlend);
+      camPos.lerp(routeGoalPos, rb);
+      camLook.lerp(routeGoalLook, rb);
+      nextFov = lerp(nextFov, baseFov + routeGoalFov, rb);
+      fog.near = lerp(fog.near, 6.2, rb);
+      fog.far = lerp(fog.far, 20.5, rb);
+    }
+
     if (Math.abs(nextFov - camera.fov) > 0.01) {
       camera.fov = nextFov;
       camera.updateProjectionMatrix();
@@ -4064,6 +4105,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
   let downX = 0;
   let downY = 0;
   const pick = (clientX: number, clientY: number) => {
+    if (currentRoute !== "home") return null;
     const rect = canvasRect.width > 0 ? canvasRect : canvas.getBoundingClientRect();
     pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
@@ -4104,6 +4146,10 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
     const rect = canvasRect.width > 0 ? canvasRect : canvas.getBoundingClientRect();
     parallax.tx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
     parallax.ty = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    if (currentRoute !== "home") {
+      canvas.style.cursor = "";
+      return;
+    }
     requestRender(160);
     if (nowThrottle()) {
       canvas.style.cursor = pick(e.clientX, e.clientY) ? "pointer" : "";
@@ -4152,6 +4198,34 @@ export function createDesk(canvas: HTMLCanvasElement, opts: SceneOptions): Scene
       // Keep background rAF alive only when monitor typing/crossfade needs follow-up frames.
       if (now - screenChangedAt < 1700) {
         requestRender(120);
+      }
+    },
+    setRoutePose(route: SceneRoute) {
+      if (route === currentRoute) return;
+      const now = performance.now();
+      const prevSub = lastSubRoute;
+      currentRoute = route;
+      if (route === "work" || route === "events" || route === "partner") {
+        const nextPose = ROUTE_POSES[route];
+        const prevPose = ROUTE_POSES[prevSub];
+        if (routeBlend < 0.05) {
+          routeFromPos.set(...nextPose.pos);
+          routeFromLook.set(...nextPose.look);
+          routeFromFov = nextPose.fovDelta;
+        } else {
+          routeFromPos.copy(routeGoalPos.lengthSq() > 0 ? routeGoalPos : new THREE.Vector3(...prevPose.pos));
+          routeFromLook.copy(routeGoalLook.lengthSq() > 0 ? routeGoalLook : new THREE.Vector3(...prevPose.look));
+          routeFromFov = routeGoalFov || prevPose.fovDelta;
+        }
+        routeToPos.set(...nextPose.pos);
+        routeToLook.set(...nextPose.look);
+        routeToFov = nextPose.fovDelta;
+        routeCrossStart = now;
+        lastSubRoute = route;
+        canvas.style.cursor = "";
+        requestRender(620);
+      } else if (route === "home") {
+        requestRender(620);
       }
     },
     setVisible(nextVisible: boolean) {

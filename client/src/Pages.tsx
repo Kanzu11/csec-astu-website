@@ -109,7 +109,7 @@ export function WorkPage({ items, go }: { items: Item[]; go: (v: View) => void }
         </Reveal>
         <div className="mt-10 grid gap-px border border-[var(--border)] bg-[var(--border)] md:grid-cols-2">
           {projects.map((p) => (
-            <article key={p.id} className="group bg-[var(--bg-2)] p-7 transition-colors duration-300 hover:bg-[var(--surface)] sm:p-9">
+            <article key={p.id} className="group bg-[#080d14]/90 p-7 transition-colors duration-300 hover:bg-[#0a1018]/94 sm:p-9">
               {p.imageUrl && (
                 <img src={p.imageUrl} alt={p.title} className="mb-6 aspect-[16/9] w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]" />
               )}
@@ -144,7 +144,7 @@ export function WorkPage({ items, go }: { items: Item[]; go: (v: View) => void }
               target="_blank"
               rel="noreferrer"
               aria-label={`${g.name} on the CSEC ASTU GitHub`}
-              className="group bg-[var(--bg-2)] p-6 transition-colors duration-300 hover:bg-[var(--surface)]"
+              className="group bg-[#080d14]/90 p-6 transition-colors duration-300 hover:bg-[#0a1018]/94"
             >
               <p className="flex items-center justify-between font-mono text-sm font-bold tracking-tight">
                 {g.name}
@@ -380,7 +380,7 @@ export function EventsPage({ items, spotlightVisible = true }: { items: Item[]; 
         </Reveal>
         <div className="mt-10 grid gap-px border border-[var(--border)] bg-[var(--border)] sm:grid-cols-2 lg:grid-cols-3">
           {alumni.map((a) => (
-            <article key={a.id} className="bg-[var(--bg-2)] p-7">
+            <article key={a.id} className="bg-[#080d14]/90 p-7">
               {a.imageUrl ? (
                 <img src={a.imageUrl} alt={a.title} className="mb-5 aspect-square w-full object-cover" />
               ) : (

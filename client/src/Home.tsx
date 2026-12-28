@@ -354,13 +354,15 @@ export function Home({
   items,
   go,
   spotlightVisible = true,
-  activeView = true,
+  view = "home",
 }: {
   items: Item[];
   go: (v: View) => void;
   spotlightVisible?: boolean;
-  activeView?: boolean;
+  view?: View;
 }) {
+  const activeView = view === "home";
+  const isBackdrop = view === "work" || view === "events" || view === "partner";
   const heroRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const chapterRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -501,8 +503,9 @@ export function Home({
   }, [spotlightVisible]);
 
   useEffect(() => {
-    sceneRef.current?.setVisible(activeView);
-  }, [activeView]);
+    sceneRef.current?.setVisible(view !== "admin");
+    sceneRef.current?.setRoutePose(view);
+  }, [view]);
 
   const pickDivision = useCallback(
     (i: number) => {
@@ -527,6 +530,7 @@ export function Home({
   //   and the hero, quantized and cached so unchanged values skip
   // - no layout reads per frame (measured on resize only)
   useEffect(() => {
+    if (!activeView) return;
     const wrap = wrapRef.current;
     if (!wrap) return;
     const scroller = getScroller(wrap);
@@ -693,7 +697,7 @@ export function Home({
       eventTarget.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", onResize);
     };
-  }, []);
+  }, [activeView]);
 
   const jumpTo = useCallback((i: number) => {
     playKeyThock({ pitch: 0.95 + i * 0.025, accent: i === LAST, volume: 0.65 });
@@ -792,7 +796,11 @@ const chapterCls =
           stage, one chapter at a time, keyword keycaps pressing in
           sequence. Layers: photographic room plate, desk canvas,
           one static scrim, one chapter, hero. */}
-      <div ref={wrapRef} className="relative" style={{ height: "1050dvh" }}>
+      <div
+        ref={wrapRef}
+        className={isBackdrop ? "pointer-events-none fixed inset-0 z-0 h-[100dvh] overflow-hidden" : "relative"}
+        style={isBackdrop ? undefined : { height: "1050dvh" }}
+      >
         <div
           className="sticky top-0 h-[100dvh] overflow-hidden transition-colors duration-1000"
           style={{
@@ -814,6 +822,18 @@ const chapterCls =
               touchAction: "pan-y",
             }}
           />
+          {/* Smooth dark editorial scrim when acting as the 3D studio backdrop on subpages. */}
+          {isBackdrop && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-[12] transition-opacity duration-500"
+              style={{
+                background:
+                  "linear-gradient(to bottom, rgba(5,8,13,0.72) 0%, rgba(5,8,13,0.68) 42%, rgba(5,8,13,0.88) 100%)",
+              }}
+            />
+          )}
+          <div className={isBackdrop ? "hidden" : "contents"}>
           {/* One static scrim for text legibility, plus a static
               film grain and vignette that unify plate and desk. */}
           <div
@@ -1183,7 +1203,7 @@ className={`pointer-events-none absolute inset-0 z-20 flex flex-col px-5 pb-24 p
           </div>
 
           {/* Chapter rail */}
-          {active >= 0 && (
+          {activeView && active >= 0 && (
           <nav
             aria-label="Chapters"
 className={`absolute right-3 top-1/2 z-40 hidden -translate-y-1/2 transition-opacity duration-500 sm:block lg:right-7 ${active < 0 ? "pointer-events-none opacity-0" : "opacity-100"}`}
@@ -1215,6 +1235,7 @@ className={`absolute right-3 top-1/2 z-40 hidden -translate-y-1/2 transition-opa
             </div>
           </nav>
           )}
+          </div>
         </div>
       </div>
 
@@ -1274,9 +1295,11 @@ className={`absolute right-3 top-1/2 z-40 hidden -translate-y-1/2 transition-opa
         </div>
       )}
 
-      <Marquee />
+      {activeView && (
+        <>
+          <Marquee />
 
-      <section aria-label="12-year timeline" className="cv-auto px-5 pt-20 sm:px-10 lg:px-16">
+          <section aria-label="12-year timeline" className="cv-auto px-5 pt-20 sm:px-10 lg:px-16">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
             <MonoLabel accent>12 years in Adama</MonoLabel>
@@ -1338,6 +1361,8 @@ className={`absolute right-3 top-1/2 z-40 hidden -translate-y-1/2 transition-opa
           ))}
         </ol>
       </section>
+        </>
+      )}
     </>
   );
 }

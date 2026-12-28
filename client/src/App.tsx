@@ -304,19 +304,19 @@ export function App() {
         )}
       </header>
 
-      {/* Keep Home mounted so returning to the 3D scroll story is instant (0ms WebGL resume). */}
-      <div className={view === "home" ? "block" : "hidden"} aria-hidden={view !== "home"}>
+      {/* Keep Home mounted so the 3D studio smoothly dollies behind /work, /events, and /partner. */}
+      <div className={view === "admin" ? "hidden" : "block"} aria-hidden={view !== "home"}>
         <Home
           items={items}
           go={go}
           spotlightVisible={spotlightVisible}
-          activeView={view === "home"}
+          view={view}
         />
-        <Footer go={go} />
+        {view === "home" && <Footer go={go} />}
       </div>
 
       {view !== "home" && (
-        <div key={view} className="page-enter">
+        <div key={view} className="page-enter relative z-10">
           {view === "work" && (
             <Suspense fallback={<PageFallback />}>
               <WorkPage items={items} go={go} />
